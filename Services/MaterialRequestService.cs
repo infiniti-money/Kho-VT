@@ -20,8 +20,13 @@ public static class MaterialRequestService
         var prefixWithDate = $"{prefix}-{request.Date:yyyyMMdd}-";
         var highest = state.MaterialRequests.Select(item => item.DocNo)
             .Where(number => number.StartsWith(prefixWithDate, StringComparison.OrdinalIgnoreCase))
-            .Select(number => int.TryParse(number[(number.LastIndexOf('-') + 1)..], out var value) ? value : 0)
+            .Select(number => int.TryParse(number.AsSpan(prefixWithDate.Length),
+                System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
+                out var value) ? value : 0)
             .DefaultIfEmpty(0).Max();
+
+        if (highest == int.MaxValue)
+            throw new InvalidOperationException("Đã hết số thứ tự phiếu yêu cầu trong ngày.");
 
         request.DocNo = $"{prefixWithDate}{highest + 1:000}";
         state.MaterialRequests.Add(request);

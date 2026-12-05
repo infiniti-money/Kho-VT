@@ -190,6 +190,25 @@ try
           requestState.MaterialRequests.Any(q => q.DocNo.StartsWith("YC-CAP-", StringComparison.Ordinal)) &&
           requestState.MaterialRequests.Any(q => q.DocNo.StartsWith("YC-NHAP-", StringComparison.Ordinal)),
           "existing request types and historical document-number prefixes remain compatible");
+    var sequenceState = new HisaWarehouse.InventoryState();
+    HisaWarehouse.MaterialRequest SequenceRequest() => new()
+    {
+        Type = "Yêu cầu cấp vật tư", Date = new DateOnly(2026, 5, 10),
+        Lines = [new() { ItemName = "Mẫu", Unit = "Cái", Quantity = 1 }]
+    };
+    sequenceState.MaterialRequests.Add(new() { DocNo = "YC-CAP-20260510-009" });
+    sequenceState.MaterialRequests.Add(new() { DocNo = "YC-CAP-20260510-CU-099" });
+    var nextRequest = SequenceRequest();
+    MaterialRequestService.Add(sequenceState, nextRequest);
+    Check(nextRequest.DocNo == "YC-CAP-20260510-010",
+          "a legacy free-form document number does not consume the dated sequence");
+    sequenceState.MaterialRequests.Add(new() { DocNo = "YC-CAP-20260510-2147483647" });
+    var requestCountBeforeOverflow = sequenceState.MaterialRequests.Count;
+    bool rejectedExhaustedNumber = false;
+    try { MaterialRequestService.Add(sequenceState, SequenceRequest()); }
+    catch (InvalidOperationException) { rejectedExhaustedNumber = true; }
+    Check(rejectedExhaustedNumber && sequenceState.MaterialRequests.Count == requestCountBeforeOverflow,
+          "exhausted document sequence never appends a negative document number");
     BuildWorkbook();
     var verifiedBackup = Path.Combine(scratch, "KHO-verified.bak");
     File.Copy(file, verifiedBackup);
