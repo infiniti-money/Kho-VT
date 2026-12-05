@@ -193,7 +193,7 @@ try
     var sequenceState = new HisaWarehouse.InventoryState();
     HisaWarehouse.MaterialRequest SequenceRequest() => new()
     {
-        Type = "Yêu cầu cấp vật tư", Date = new DateTime(2026, 5, 10),
+        Type = "Yêu cầu cấp vật tư", Date = new DateOnly(2026, 5, 10),
         Lines = [new() { ItemName = "Mẫu", Unit = "Cái", Quantity = 1 }]
     };
     sequenceState.MaterialRequests.Add(new() { DocNo = "YC-CAP-20260510-009" });
