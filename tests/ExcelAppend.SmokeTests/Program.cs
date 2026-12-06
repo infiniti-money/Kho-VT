@@ -830,6 +830,24 @@ try
     {
         Check(true, "print scale is limited to 30% through 200%");
     }
+    var wideLandscape = PrintPageSetup.Resolve(new HisaWarehouse.PrintTemplate
+    {
+        PaperName = "Tùy chỉnh", Landscape = true, CustomWidthMm = 420, CustomHeightMm = 600
+    });
+    Check(wideLandscape.WidthMm == 600 && wideLandscape.HeightMm == 420,
+          "valid custom stock retains its limits when rotated to landscape");
+    try
+    {
+        PrintPageSetup.Resolve(new HisaWarehouse.PrintTemplate
+        {
+            PaperName = "Tùy chỉnh", Landscape = true, CustomWidthMm = 421, CustomHeightMm = 300
+        });
+        throw new Exception("Landscape accepted stock wider than the nominal media limit.");
+    }
+    catch (ArgumentException)
+    {
+        Check(true, "landscape cannot bypass nominal physical paper limits");
+    }
     Console.WriteLine($"SUCCESS {checks} Excel and inventory isolation smoke checks.");
 }
 finally

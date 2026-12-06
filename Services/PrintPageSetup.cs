@@ -31,15 +31,15 @@ public static class PrintPageSetup
             "Tùy chỉnh" => (template.CustomWidthMm, template.CustomHeightMm),
             _ => throw new ArgumentException("Khổ giấy không được hỗ trợ.")
         };
+        if (!double.IsFinite(width) || !double.IsFinite(height) ||
+            width < 40 || width > 420 || height < 40 || height > 600)
+            throw new ArgumentException("Khổ giấy phải nằm trong khoảng 40–420 mm rộng và 40–600 mm cao.");
         if (template.Landscape) (width, height) = (height, width);
         var d = new Dimensions(width, height,
             template.MarginTopMm ?? template.MarginMm,
             template.MarginBottomMm ?? template.MarginMm,
             template.MarginLeftMm ?? template.MarginMm,
             template.MarginRightMm ?? template.MarginMm);
-        if (!double.IsFinite(width) || !double.IsFinite(height) ||
-            width < 40 || width > 420 || height < 40 || height > 600)
-            throw new ArgumentException("Khổ giấy phải nằm trong khoảng 40–420 mm rộng và 40–600 mm cao.");
         foreach (var margin in new[] { d.TopMm, d.BottomMm, d.LeftMm, d.RightMm })
             if (!double.IsFinite(margin) || margin < 2 || margin > 40)
                 throw new ArgumentException("Lề giấy phải từ 2 đến 40 mm.");
