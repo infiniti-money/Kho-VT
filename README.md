@@ -2,6 +2,32 @@
 
 Ứng dụng Windows viết bằng C# WPF. Các biểu mẫu nghiệp vụ hiển thị ngay trong khung nội dung của cửa sổ chính, không mở cửa sổ ứng dụng con; lỗi nhập liệu được báo bằng thông báo ngay trong app. Giao diện gồm tổng quan, danh mục tồn, tìm kiếm nhanh, quản lý danh mục kho/đơn vị/bộ phận/người nhận, cảnh báo âm kho, phiếu nhập/xuất/điều chuyển có hàng chờ xác nhận, phiếu yêu cầu cấp/nhập vật tư, mẫu in chỉnh sửa được, nhật ký, báo cáo chi tiết, đối chiếu tồn thực tế từ Excel, tem mã vạch, ảnh vật tư và sao lưu. Logo được dùng trong cửa sổ và biểu tượng ứng dụng. Hai biểu đồ dùng Chart.js 4.5.1 trong WebView2; tệp Excel được đọc và tạo bằng ClosedXML.
 
+![Logo HISA](Assets/hisa_logo.png)
+
+**Bản Windows chính thức:** [v0.2.8](https://github.com/infiniti-money/Kho-VT/releases/tag/v0.2.8). Release gồm bộ cài `HISA-KhoVT-Setup.exe`, gói `HISA-KhoVT-Windows-x64.zip` và `SHA256SUMS.txt`. Kiểm SHA-256 bằng `Get-FileHash -Algorithm SHA256 <tệp>` rồi đối chiếu tệp công bố trước khi cài.
+
+## Mục lục
+
+- [Điều hướng nghiệp vụ](#điều-hướng-nghiệp-vụ)
+- [Phạm vi trợ lý AN](#phạm-vi-trợ-lý-an)
+- [Chạy từ mã nguồn](#chạy-từ-mã-nguồn)
+- [Dữ liệu và lưu trữ](#dữ-liệu-và-lưu-trữ)
+- [Kiến trúc và kiểm thử](#kiến-trúc-và-kiểm-thử)
+- [Ảnh giao diện](#ảnh-giao-diện)
+
+## Điều hướng nghiệp vụ
+
+| Nhóm chức năng | Cách dùng | Khi nào dữ liệu thay đổi |
+| --- | --- | --- |
+| Trang đầu · danh mục và tra cứu | Xem tồn, biểu đồ, tìm SKU hoặc mã vạch; mở trang danh mục để chỉnh mặt hàng | Tra cứu không ghi sổ. |
+| Nhập / xuất / điều chuyển | Tạo phiếu, chọn kho và vật tư; lưu chờ nếu chưa xác nhận thực tế | Phiếu chờ không tăng/giảm tồn. Khi xác nhận, ứng dụng kiểm lại số dư. |
+| Yêu cầu vật tư | Soạn phiếu yêu cầu cấp/nhập | Không tác động tồn cho đến phiếu kho tương ứng. |
+| Nhật ký · báo cáo · mẫu in | Rà giao dịch, kiểm chứng từ, xem trước mẫu phiếu và tem Code 39 | In không tạo giao dịch mới. |
+| Sao lưu & dữ liệu → Đối chiếu nguồn tồn | Chọn nguồn Excel, xem chênh lệch, chọn kho và dòng cần điều chỉnh | Chỉ sau khi áp dụng, chênh lệch được ghi thành giao dịch Điều chỉnh. |
+| Trò chuyện với An | Hỏi nghiệp vụ xuất / nhập / tồn, xem trước đề xuất hoặc bật giọng nói nếu đã đồng ý | AI không xác nhận thay người dùng hoặc tự ghi workbook. |
+
+**Một lượt xuất vật tư:** kiểm SKU/kho → tạo phiếu → xem trước chứng từ → lưu chờ nếu chưa giao → xác nhận thực tế → kiểm nhật ký → in nếu cần. Khi chuyển máy, xuất JSON ở máy cũ và thử phục hồi trên hồ sơ thử trước.
+
 ## Phạm vi trợ lý AN
 
 **AN chỉ hỗ trợ xuất - nhập - tồn kho vật tư**: tra cứu mã và tồn theo đơn vị, cảnh báo âm/thiếu kho, báo cáo giao dịch, đối chiếu tồn giữa KHO.xlsx và Bravo, hỗ trợ xem trước phiếu nhập/xuất và đề xuất để người dùng duyệt. AN có thể trò chuyện và nhận dạng giọng nói tiếng Việt qua Gemini với sự đồng ý của người dùng.
@@ -60,3 +86,32 @@ Tem SKU dùng chuẩn Code 39, hiển thị xem trước và in nhiều mã theo
 - `Web/charts.html`, `Web/charts.js`: hai biểu đồ Chart.js.
 - `data/initial_data.json`: dữ liệu khởi tạo được trích từ workbook nguồn.
 - `PHAN_TICH_KHO.md`: phân tích workbook và quy tắc nhập số dư ban đầu.
+
+## Kiến trúc và kiểm thử
+
+```mermaid
+flowchart LR
+  Operator["Nhân viên kho"] --> WPF["Cửa sổ WPF .NET 10"]
+  WPF --> Rules["Kiểm chứng từ và số tồn"]
+  Rules --> Store["Trạng thái cục bộ · WebView2"]
+  WPF --> Charts["WebView2 · Chart.js"]
+  WPF --> Excel["Đọc và xuất workbook · ClosedXML"]
+  WPF --> Print["Tem Code 39 và in chứng từ"]
+```
+
+Trên Windows có .NET 10 SDK, từ thư mục mã nguồn:
+
+```powershell
+dotnet build HisaWarehouse.csproj --configuration Release --nologo
+dotnet run --project tests/WorkbookWriteSafety.SmokeTests/WorkbookWriteSafety.SmokeTests.csproj --configuration Release --nologo
+dotnet run --project tests/BravoStock.SmokeTests/BravoStock.SmokeTests.csproj --configuration Release --nologo
+dotnet run --project tests/WorkspaceNavigation.SmokeTests/WorkspaceNavigation.SmokeTests.csproj --configuration Release --nologo
+```
+
+- [CI Windows](.github/workflows/windows-build.yml) còn kiểm cấu trúc workbook, ghi bổ sung, điều hướng, phân nhóm thanh bên, nhận biết âm thanh và trình cập nhật ngoại tuyến. CI tạo gói thử; [workflow phát hành](.github/workflows/release.yml) là luồng riêng.
+- Xem [phân tích workbook](PHAN_TICH_KHO.md) và [thành phần lưu trữ](Services/InventoryStore.cs). Kiểm tra nhập Excel bằng bản sao và nghiệm thu máy in/máy quét thực tế; không dùng Excel sản xuất làm fixture.
+- Khi WebView2 không mở, kiểm WebView2 Runtime và tệp cạnh EXE. Khi số dư lệch, đối chiếu SKU, đơn vị, số dư đầu và giao dịch đã xác nhận trước khi chỉnh. Khi báo lỗi, gửi phiên bản, bước tái hiện và ảnh đã che dữ liệu; không đính kèm workbook thật hoặc khóa AI.
+
+## Ảnh giao diện
+
+Logo phía trên là nhận diện thương hiệu, không phải ảnh chụp. Chưa có album ảnh QA xác minh ở nhánh mặc định. Khi chụp Windows với dữ liệu mẫu, ưu tiên Trang đầu, danh mục/tồn, phiếu chờ, đối chiếu Excel và xem trước tem A4; chú thích phiên bản, Windows và DPI. Không chụp workbook đang dùng hoặc thông tin người nhận thật.
