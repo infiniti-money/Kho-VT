@@ -99,5 +99,15 @@ Assert(!safeConversation.Answer.Contains("admin@example.com") &&
 
 File.Delete(knowledgePath);
 Directory.Delete(Path.GetDirectoryName(knowledgePath)!, recursive: true);
+var ledgerPath = Path.Combine(Path.GetTempPath(), "hisa-zalo-ledger-" + Guid.NewGuid().ToString("N"), "updates.dpapi");
+var ledger = new ZaloBotUpdateLedger(ledgerPath);
+Assert(!ledger.Contains("chat-1:message-1"), "New Zalo update must not be marked processed.");
+ledger.MarkProcessed("chat-1:message-1");
+Assert(ledger.Contains("chat-1:message-1"), "Processed update key was not recorded.");
+var restoredLedger = new ZaloBotUpdateLedger(ledgerPath);
+Assert(restoredLedger.Contains("chat-1:message-1"), "DPAPI replay ledger did not survive restart.");
+File.Delete(ledgerPath);
+Directory.Delete(Path.GetDirectoryName(ledgerPath)!, recursive: true);
+
 await ZaloAiSupervisorSmokeTests.RunAsync(policy);
 Console.WriteLine("PASS: Zalo access policy, DPAPI stores, mode-B learning, approval gate and workbook-data isolation.");
