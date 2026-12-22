@@ -130,6 +130,21 @@ public sealed class WorkbookSupabaseMigrator
             Keys(actualSettings, "setting_key").SetEquals(["application_state"]);
         if (!exact)
             throw new InvalidDataException("Read-back IDs/SKU keys không khớp nguồn. Giữ nguyên workbook; không cutover.");
+
+        var audit = new JsonArray
+        {
+            new JsonObject
+            {
+                ["id"] = Guid.NewGuid().ToString(),
+                ["source_fingerprint"] = current.Sha256,
+                ["source_file_name"] = current.SourceFile,
+                ["source_byte_length"] = current.ByteLength,
+                ["status"] = "verified",
+                ["counts"] = JsonSerializer.SerializeToNode(imported),
+                ["reconciliation"] = JsonSerializer.SerializeToNode(new { exactKeys = true, readBack })
+            }
+        };
+        await _client.UpsertAsync("warehouse_migration_runs", audit, "id", cancellationToken);
         return new MigrationResult(current.Sha256, imported, readBack, true);
     }
 
