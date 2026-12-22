@@ -54,3 +54,11 @@ Sao lưu/nhập bản sao lưu dùng workbook `.xlsx` đầy đủ. Không còn 
 - CI Windows build và `WorkbookStateStore.SmokeTests`: round-trip, giữ nguyên sheet gốc, sheet HISA `veryHidden`, ghi lặp lại và từ chối fingerprint cũ.
 - Kiểm thử trên bản sao `kho.xlsx` thật: Excel đang mở, file read-only, workbook external links/charts, đồng bộ từ Excel, nhập/xuất, phiếu chờ, yêu cầu vật tư, backup/restore.
 - Chỉ phát hành sau khi CI và kiểm thử workbook thật đều đạt. Không dùng file dữ liệu kinh doanh thật làm artifact công khai.
+
+
+## Đối chiếu Phiếu yêu cầu theo cột workbook
+- Sheet `Phiếu yêu cầu` dùng đúng 15 cột theo thứ tự: ID phiếu, Số phiếu, Ngày, Loại yêu cầu, Cần trước, Bộ phận, Kho, Người yêu cầu, Người nhận / nguồn, Trạng thái, Mã hàng, Tên vật tư, ĐVT, Số lượng yêu cầu, Ghi chú.
+- Đối chiếu theo ID phiếu: dữ liệu Excel cập nhật phiếu cùng ID; phiếu chỉ tồn tại trong HISA được giữ lại, không xóa lịch sử. Phiếu chỉ có trong Excel được nhập vào HISA.
+- Mỗi vật tư là một dòng, các dòng cùng phiếu dùng chung ID và số phiếu. Ghi số lượng vào cột N; không ghi vào sheet Nhập Xuất và không thay đổi tồn kho.
+- Writer chỉ thay thế các dòng thuộc những ID đang đồng bộ; giữ các ID khác và mọi sheet/công thức/tài nguyên ngoài sheet Phiếu yêu cầu.
+- Nếu sheet thiếu/sai tiêu đề, có công thức không được hỗ trợ, workbook thay đổi fingerprint hoặc đang bị khóa, thao tác dừng an toàn và yêu cầu đối chiếu lại.
