@@ -25,6 +25,7 @@
     <Compile Include="../../Services/PrimaryWorkbookTableExpander.cs" Link="PrimaryWorkbookTableExpander.cs" />
     <Compile Include="../../Services/PrimaryWorkbookReader.cs" Link="PrimaryWorkbookReader.cs" />
     <Compile Include="../../Services/ExcelReadSnapshot.cs" Link="ExcelReadSnapshot.cs" />
+    <Compile Include="../../Services/WorkbookFingerprint.cs" Link="WorkbookFingerprint.cs" />
     <Compile Include="../../Services/WorkbookWriteSafety.cs" Link="WorkbookWriteSafety.cs" />
   </ItemGroup>
 </Project>

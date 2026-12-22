@@ -44,6 +44,7 @@ public partial class MainWindow
                 item.MinStockDefined = true;
             }
             State.PrimarySyncFingerprint = result.WorkbookHash;
+            _workbookHash = result.WorkbookHash;
             State.PrimaryExcelSyncedWriteUtc = File.GetLastWriteTimeUtc(plan.Path);
             if (!await PersistAsync(false))
                 throw new IOException("Excel đã lưu, nhưng HISA chưa ghi được cache. " +

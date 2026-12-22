@@ -8,7 +8,7 @@
 
 **Không tích hợp lịch hoặc ảnh Zalo**. Không đọc lịch giao hàng từ ảnh, không quản lý hợp đồng/kiện hàng và không tạo phiếu chờ từ lịch Zalo. Phiếu chờ nhập/xuất thông thường vẫn hoạt động độc lập và không thay đổi tồn đến khi người dùng xác nhận nghiệp vụ thực tế.
 
-Các màn hình nghiệp vụ và quyền xác nhận giao dịch vẫn thuộc về người dùng; AI không tự ghi KHO.xlsx hoặc tự xác nhận nhập/xuất. Khi nâng cấp từ dữ liệu cũ, các trường kế hoạch Zalo không còn được nạp/lưu trong dữ liệu ứng dụng; **hãy sao lưu JSON trước khi nâng cấp** nếu cần giữ thông tin lịch sử. Những phiếu chờ đã lưu vẫn tiếp tục được quản lý như phiếu kho thông thường.
+Các màn hình nghiệp vụ và quyền xác nhận giao dịch vẫn thuộc về người dùng; AI không tự xác nhận nhập/xuất. Toàn bộ dữ liệu nghiệp vụ và cấu hình HISA được lưu trong một workbook `kho.xlsx`; không còn JSON sidecar hoặc localStorage làm nơi lưu nghiệp vụ. Khi nâng cấp, dữ liệu localStorage cũ (nếu có) chỉ được đọc một lần để di chuyển vào sheet ẩn `_HISA_STATE`, xác minh đọc lại rồi mới xóa cache cũ.
 
 ## Chạy từ mã nguồn
 
@@ -22,19 +22,21 @@ Chạy `open_app.bat`, hoặc mở `publish-reconciled/HISA Quan Ly Kho.exe`.
 
 ## Tạo lại bản Windows
 
-Chạy `build_windows.bat`. Bản phát hành self-contained nằm trong `publish-reconciled`. Thư mục phát hành cần giữ các tệp nội dung `Assets`, `data`, `Web` và `static` cạnh chương trình. WebView2 Runtime vẫn cần được cài trên Windows.
+Chạy `build_windows.bat`. Bản phát hành self-contained nằm trong `publish-reconciled`. Thư mục phát hành cần giữ các tệp nội dung `Assets`, `Web` và `static` cạnh chương trình. WebView2 Runtime vẫn cần được cài trên Windows.
 
 ## Dữ liệu và lưu trữ
 
-Lần chạy đầu, ứng dụng nạp danh mục và lịch sử từ `data/initial_data.json`. Những thay đổi sau đó được lưu bằng `localStorage` của WebView2 trên máy hiện tại. Hồ sơ WebView2 được giữ tại `%LOCALAPPDATA%\HISA\QuanLyKho\WebView2`. Dùng **Sao lưu & dữ liệu** để xuất hoặc phục hồi tệp JSON khi chuyển máy.
+`kho.xlsx` là **nguồn dữ liệu duy nhất (Single Source of Truth)**. Ứng dụng yêu cầu chọn workbook ở lần chạy đầu; Registry Windows chỉ nhớ đường dẫn, không chứa dữ liệu nghiệp vụ. Danh mục, số dư theo kho, giao dịch, phiếu chờ, yêu cầu vật tư, người nhận, bộ phận, mẫu in và cấu hình HISA được lưu trong sheet ẩn `_HISA_STATE` của chính workbook. Không tạo JSON sidecar hoặc database nghiệp vụ phụ.
 
-App chỉ tạo giao dịch mới cho các phiếu nhập, xuất, điều chuyển và điều chỉnh. Các dòng lịch sử nhập từ Excel được giữ làm nhật ký tham chiếu và không cộng lại vào số dư snapshot. Phiếu nhập kho và phiếu xuất kho có thể in từ Nhật ký giao dịch sau khi lưu.
+Nếu nâng cấp từ bản cũ, localStorage chỉ được đọc một lần để di chuyển dữ liệu vào workbook; chỉ xóa cache sau khi ghi và đọc lại xác minh thành công. Không còn `data/initial_data.json` trong gói cài đặt. Sao lưu/khôi phục dùng workbook `.xlsx` đầy đủ; tự động giữ tối đa 10 bản `.bak` gần nhất.
+
+Các dòng lịch sử nhập từ Excel được giữ làm nhật ký tham chiếu và không cộng lại vào số dư snapshot. Phiếu nhập kho và phiếu xuất kho có thể in từ Nhật ký giao dịch sau khi lưu.
 
 ## Nhập và xuất Excel
 
 Trong danh mục tồn kho, dùng **Mẫu Excel** để tạo mẫu có các cột SKU, tên, nhóm, đơn vị, bộ phận và số dư theo kho; **Xuất Excel** để tải danh mục hiện tại; **Nhập Excel** để thêm hoặc cập nhật hàng hóa. Ứng dụng cũng nhận cột `Mã hàng`, `Tên hàng`, `Đơn vị`, `Tồn tối thiểu`, `Bộ phận` và `Tồn hiện tại` từ workbook kho. Các số dư mới nhập sẽ tạo dòng điều chỉnh trong nhật ký.
 
-Ảnh vật tư được nén trước khi lưu trong hồ sơ ứng dụng và bản sao lưu. Dung lượng ảnh tối đa toàn bộ danh mục là 2 MB để giữ dữ liệu cục bộ ổn định.
+Ảnh vật tư được nén trước khi lưu trong sheet `_HISA_STATE` của `kho.xlsx` và các bản sao lưu workbook. Dung lượng ảnh tối đa toàn bộ danh mục là 2 MB để giữ dữ liệu cục bộ ổn định.
 
 ## Hàng chờ phiếu và đối chiếu tồn
 
@@ -52,11 +54,14 @@ Tem SKU dùng chuẩn Code 39, hiển thị xem trước và in nhiều mã theo
 
 - `MainWindow.xaml` và `MainWindow.xaml.cs`: cửa sổ Windows, điều hướng và các màn hình nghiệp vụ.
 - `ItemEditorWindow.*`, `MovementWindow.*`, `PendingMovementsWindow.*`, `MaterialRequestsWindow.*`, `MaterialRequestEditorWindow.*`, `PrintTemplateWindow.*`, `CatalogsWindow.*`, `QuickSearchWindow.*`, `NegativeStockWindow.*`, `DetailedReportsWindow.*`, `ReferenceInventoryWindow.*`: biểu mẫu vật tư, luồng phiếu, danh mục và tra cứu/báo cáo.
-- `Services/InventoryStore.cs`: lưu trạng thái vào localStorage của WebView2.
+- `Services/WorkbookStateStore.cs`: lưu toàn bộ trạng thái HISA trong sheet ẩn `_HISA_STATE` của `kho.xlsx`.
+- `Services/WorkbookFingerprint.cs`: fingerprint nghiệp vụ ổn định, phân biệt thay đổi HISA với chỉnh sửa ngoài workbook.
+- `Services/WorkbookPathLocator.cs`: chỉ nhớ đường dẫn workbook trong Registry Windows.
+- `Services/InventoryStore.cs`: cầu nối di chuyển một lần từ localStorage cũ; không còn ghi dữ liệu nghiệp vụ vào localStorage.
 - `Services/BarcodeService.cs`: tạo hình Code 39 cho tem.
 - `Services/ExcelInventoryService.cs`: tạo mẫu, nhập danh mục và xuất báo cáo Excel.
 - `Services/ImageDataService.cs`: nén và hiển thị ảnh vật tư.
 - `Assets/hisa_logo.png`, `Assets/hisa.ico`: logo giao diện và icon Windows.
 - `Web/charts.html`, `Web/charts.js`: hai biểu đồ Chart.js.
-- `data/initial_data.json`: dữ liệu khởi tạo được trích từ workbook nguồn.
+
 - `PHAN_TICH_KHO.md`: phân tích workbook và quy tắc nhập số dư ban đầu.

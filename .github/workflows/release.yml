@@ -1,10 +1,6 @@
 name: Publish HISA official v0.2.8
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/release.yml'
   workflow_dispatch:
 
 permissions:
@@ -49,6 +45,9 @@ jobs:
       - name: Test original KHO workbook structure
         run: dotnet run --project tests/KhoWorkbookStructure.SmokeTests/KhoWorkbookStructure.SmokeTests.csproj --configuration Release --nologo
 
+      - name: Test single kho.xlsx embedded application state
+        run: dotnet run --project tests/WorkbookStateStore.SmokeTests/WorkbookStateStore.SmokeTests.csproj --configuration Release --nologo
+
       - name: Test safe Excel append (input cells only)
         run: dotnet run --project tests/ExcelAppend.SmokeTests/ExcelAppend.SmokeTests.csproj --configuration Release --nologo
 
@@ -80,7 +79,6 @@ jobs:
           $required = @(
             "publish-reconciled/HISA Quan Ly Kho.exe",
             "publish-reconciled/HISA.Updater.exe",
-            "publish-reconciled/data/initial_data.json",
             "publish-reconciled/Web/charts.html",
             "publish-reconciled/Assets/hisa.ico"
           )

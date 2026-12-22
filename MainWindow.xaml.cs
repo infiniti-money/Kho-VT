@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private sealed record EmbeddedPageEntry(Window Source, FrameworkElement Content, string Title, string Subtitle);
 
     private InventoryState? _state;
+    private string _workbookHash = "";
     private DetailedReportsWindow? _detailedReportPage;
     private CoreWebView2Environment? _webViewEnvironment;
     private string _currentPage = "dashboard";
@@ -92,7 +93,49 @@ public partial class MainWindow : Window
             await NavigateAndWaitAsync(ChartsWebView, "https://hisa.local/Web/charts.html");
             ChartsWebView.CoreWebView2.WebMessageReceived += ChartsWebMessageReceived;
 
-            _state = await InventoryStore.LoadOrSeedAsync(StorageWebView.CoreWebView2);
+            var workbookPath = WorkbookPathLocator.GetLastPath();
+            if (string.IsNullOrWhiteSpace(workbookPath))
+            {
+                var picker = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "Chọn file kho.xlsx duy nhất để đọc và ghi dữ liệu",
+                    Filter = "Workbook kho (*.xlsx)|*.xlsx",
+                    FileName = "kho.xlsx",
+                    CheckFileExists = true,
+                    Multiselect = false
+                };
+                if (picker.ShowDialog(this) != true)
+                    throw new OperationCanceledException("Cần chọn kho.xlsx để mở phần mềm.");
+                workbookPath = picker.FileName;
+                WorkbookPathLocator.Remember(workbookPath);
+            }
+
+            var embedded = await Task.Run(() => WorkbookStateStore.Read(workbookPath));
+            if (embedded is not null)
+            {
+                _state = embedded.State;
+                _workbookHash = embedded.WorkbookHash;
+            }
+            else
+            {
+                var legacy = await InventoryStore.TryLoadLegacyAsync(StorageWebView.CoreWebView2);
+                if (legacy is not null && !string.IsNullOrWhiteSpace(legacy.PrimaryExcelPath) &&
+                    File.Exists(legacy.PrimaryExcelPath) &&
+                    !Path.GetFullPath(legacy.PrimaryExcelPath).Equals(Path.GetFullPath(workbookPath), StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Dữ liệu HISA cũ đang liên kết với một file kho.xlsx khác. Hãy chọn đúng workbook cũ hoặc sao lưu trước khi chuyển dữ liệu.");
+                var created = await WorkbookStateStore.LoadOrCreateAsync(workbookPath, legacy);
+                _state = created.State;
+                _workbookHash = created.WorkbookHash;
+            }
+
+            var selectedPath = Path.GetFullPath(workbookPath);
+            var pathChanged = !string.Equals(State.PrimaryExcelPath, selectedPath, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(State.SourceFile, Path.GetFileName(selectedPath), StringComparison.Ordinal);
+            State.PrimaryExcelPath = selectedPath;
+            State.SourceFile = Path.GetFileName(selectedPath);
+            await InventoryStore.ClearLegacyAsync(StorageWebView.CoreWebView2);
+            if (pathChanged)
+                _workbookHash = await WorkbookStateStore.SaveAsync(selectedPath, State, _workbookHash);
             LoadMicrophonePreferences();
             InitializeFilters();
             RenderAll();
@@ -418,15 +461,15 @@ public partial class MainWindow : Window
 
     private async Task<bool> PersistAsync(bool notify = true)
     {
-        if (_state is null || StorageWebView.CoreWebView2 is null) return false;
+        if (_state is null || string.IsNullOrWhiteSpace(State.PrimaryExcelPath)) return false;
         try
         {
-            await InventoryStore.SaveAsync(StorageWebView.CoreWebView2, State);
+            _workbookHash = await WorkbookStateStore.SaveAsync(State.PrimaryExcelPath, State, _workbookHash);
             RefreshDashboard(); RefreshInventory(); RefreshAudit(); RefreshLabels(); RefreshSettings();
-            if (notify) ShowToast("Đã lưu thay đổi vào thiết bị này.");
+            if (notify) ShowToast("Đã lưu thay đổi trực tiếp vào kho.xlsx.");
             return true;
         }
-        catch (Exception ex) { ShowToast("Không thể lưu: " + ex.Message); return false; }
+        catch (Exception ex) { ShowToast("Không thể lưu vào kho.xlsx: " + ex.Message); return false; }
     }
 
     private bool CanOpenAnotherPage()
@@ -748,6 +791,7 @@ public partial class MainWindow : Window
             var result = await Task.Run(() => MaterialRequestWorkbookWriter.Upsert(
                 State.PrimaryExcelPath, State.MaterialRequests.ToArray(), State.PrimarySyncFingerprint));
             State.PrimarySyncFingerprint = result.WorkbookHash;
+            _workbookHash = result.WorkbookHash;
             State.PrimaryExcelSyncedWriteUtc = File.GetLastWriteTimeUtc(State.PrimaryExcelPath);
             if (!await PersistAsync(false))
                 ShowToast("Excel đã ghi phiếu yêu cầu nhưng HISA chưa lưu cache. Đừng lập phiếu trùng; hãy đối chiếu bản sao lưu.");
@@ -878,44 +922,34 @@ public partial class MainWindow : Window
     private async Task ApplyExcelSyncAsync(PrimaryWorkbookReconciler.Preview proposal)
     {
         Interlocked.Increment(ref _activeExcelCommits);
-        string? backup = null;
-        var persisted = false;
+        var before = JsonSerializer.Serialize(State);
         try
         {
-            // A locally retained JSON recovery point precedes every cache reconciliation.
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "HISA", "QuanLyKho", "SyncBackups");
-            Directory.CreateDirectory(folder);
-            backup = Path.Combine(folder, "BeforeExcelSync-" + DateTime.Now.ToString("yyyyMMdd-HHmmssfff") + ".json");
-            await File.WriteAllTextAsync(backup, InventoryStore.SerializeBackup(State));
             PrimaryWorkbookReconciler.Apply(proposal, State);
+            _workbookHash = WorkbookStateStore.ComputeFingerprint(State.PrimaryExcelPath);
             if (!await PersistAsync(false))
-                throw new IOException("Không lưu được dữ liệu mới trên máy; giữ bản sao lưu tại " + backup);
-            persisted = true;
+                throw new IOException("Không lưu được trạng thái đồng bộ vào kho.xlsx. Bản sao lưu workbook tự động đã được giữ nếu giao dịch ghi bắt đầu.");
+            WorkbookPathLocator.Remember(State.PrimaryExcelPath);
             RenderAll();
             ShowToast($"Đã đồng bộ {proposal.Stocks.Count:N0} mã và {proposal.Transactions.Count:N0} dòng Excel. Không cộng số tồn hai lần.");
         }
         catch (Exception ex)
         {
-            // Apply mutates the in-memory model before WebView2 confirms its
-            // durable save. Roll back that model on failure, so a later save
-            // cannot silently commit a failed reconciliation.
-            string rollbackError = "";
-            if (!persisted && backup is not null && File.Exists(backup))
+            try
             {
-                try
-                {
-                    _state = InventoryStore.ReadBackup(backup)
-                        ?? throw new InvalidDataException("Bản sao lưu trạng thái HISA không hợp lệ.");
-                    RenderAll();
-                }
-                catch (Exception restoreEx)
-                {
-                    rollbackError = "\nKhông thể phục hồi trạng thái đang mở: " + restoreEx.Message;
-                }
+                _state = JsonSerializer.Deserialize<InventoryState>(before)
+                    ?? throw new InvalidDataException("Không thể khôi phục trạng thái trước đồng bộ.");
+                RenderAll();
             }
-            MessageBox.Show(this, "Đồng bộ chưa hoàn tất: " + ex.Message + rollbackError +
-                "\nHãy kiểm tra bản sao lưu HISA trước khi thử lại.",
+            catch (Exception restoreEx)
+            {
+                MessageBox.Show(this, "Đồng bộ chưa hoàn tất: " + ex.Message +
+                    "\nKhông thể phục hồi trạng thái trong bộ nhớ: " + restoreEx.Message,
+                    "Đối chiếu Excel", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            MessageBox.Show(this, "Đồng bộ chưa hoàn tất: " + ex.Message +
+                "\nTrạng thái đang mở đã được hoàn tác; kho.xlsx chưa được xác nhận đồng bộ.",
                 "Đối chiếu Excel", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { Interlocked.Decrement(ref _activeExcelCommits); }
@@ -1174,6 +1208,7 @@ public partial class MainWindow : Window
             {
                 expectedExcelHash = formulaCheck.WorkbookHash;
                 State.PrimarySyncFingerprint = formulaCheck.WorkbookHash;
+                _workbookHash = formulaCheck.WorkbookHash;
                 State.PrimaryExcelSyncedWriteUtc = File.GetLastWriteTimeUtc(path);
                 if (!await PersistAsync(false))
                     throw new IOException("Đã phục hồi công thức nhưng không lưu được dấu vân tay Excel. " +
@@ -2026,17 +2061,40 @@ public partial class MainWindow : Window
 
     private void ExportBackup_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new Microsoft.Win32.SaveFileDialog { Title = "Xuất bản sao lưu dữ liệu kho", Filter = "Bản sao lưu HISA (*.json)|*.json", FileName = $"HISA-Kho-{DateTime.Today:yyyyMMdd}.json" };
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            Title = "Sao lưu toàn bộ dữ liệu kho.xlsx",
+            Filter = "Workbook Excel (*.xlsx)|*.xlsx",
+            FileName = $"kho-backup-{DateTime.Today:yyyyMMdd}.xlsx"
+        };
         if (dialog.ShowDialog(this) != true) return;
-        try { File.WriteAllText(dialog.FileName, InventoryStore.SerializeBackup(State)); ShowToast("Đã xuất bản sao lưu."); }
+        try
+        {
+            var source = Path.GetFullPath(State.PrimaryExcelPath);
+            var destination = Path.GetFullPath(dialog.FileName);
+            if (source.Equals(destination, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Tệp sao lưu phải khác file kho.xlsx đang sử dụng.");
+            using var snapshot = ExcelReadSnapshot.Capture(source);
+            using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                snapshot.CopyTo(output);
+                output.Flush(true);
+            }
+            ShowToast("Đã sao lưu toàn bộ dữ liệu vào một workbook Excel.");
+        }
         catch (Exception ex) { ShowToast("Không xuất được bản sao lưu: " + ex.Message); }
     }
 
     private async void ImportBackup_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog { Title = "Chọn bản sao lưu HISA", Filter = "Bản sao lưu HISA (*.json)|*.json|Tất cả tệp (*.*)|*.*" };
+        var dialog = new Microsoft.Win32.OpenFileDialog
+        {
+            Title = "Chọn bản sao lưu kho.xlsx",
+            Filter = "Workbook Excel (*.xlsx)|*.xlsx",
+            CheckFileExists = true
+        };
         if (dialog.ShowDialog(this) != true) return;
-        ConfirmInApp("Nhập bản sao lưu sẽ thay dữ liệu hiện tại. Bạn muốn tiếp tục?", accepted =>
+        ConfirmInApp("Phục hồi sẽ thay toàn bộ nội dung kho.xlsx hiện tại bằng bản sao lưu đã chọn. Bạn muốn tiếp tục?", accepted =>
         {
             if (accepted) _ = RestoreBackupAsync(dialog.FileName);
         });
@@ -2046,20 +2104,33 @@ public partial class MainWindow : Window
     {
         try
         {
-            var restored = InventoryStore.ReadBackup(fileName) ?? throw new InvalidDataException("Tệp JSON không có dữ liệu HISA hợp lệ.");
-            var previousState = _state;
-            _state = restored;
+            var source = Path.GetFullPath(fileName);
+            var destination = Path.GetFullPath(State.PrimaryExcelPath);
+            if (source.Equals(destination, StringComparison.OrdinalIgnoreCase))
+                throw new IOException("Không thể phục hồi từ chính file kho.xlsx đang mở.");
+            var candidate = WorkbookStateStore.Read(source)
+                ?? throw new InvalidDataException("Workbook sao lưu không chứa dữ liệu HISA.");
+            var inspection = WorkbookWriteSafety.Inspect(destination);
+            if (!inspection.CanAttemptWrite) throw new IOException(inspection.Message);
+            var staged = destination + ".restore-" + Guid.NewGuid().ToString("N") + ".tmp";
+            var backup = destination + ".before-restore-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff") + ".bak";
+            try
+            {
+                using (var snapshot = ExcelReadSnapshot.Capture(source))
+                using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    snapshot.CopyTo(output);
+                    output.Flush(true);
+                }
+                File.Replace(staged, destination, backup, ignoreMetadataErrors: false);
+            }
+            finally { if (File.Exists(staged)) File.Delete(staged); }
+            _state = candidate.State;
+            State.PrimaryExcelPath = destination;
+            _workbookHash = WorkbookStateStore.ComputeFingerprint(destination);
             InitializeFilters();
             RenderAll();
-            if (!await PersistAsync())
-            {
-                // Keep the previous in-memory inventory if the restored data cannot be saved.
-                _state = previousState;
-                InitializeFilters();
-                RenderAll();
-                return;
-            }
-            ShowToast("Đã phục hồi bản sao lưu.");
+            ShowToast("Đã phục hồi dữ liệu từ bản sao lưu kho.xlsx.");
         }
         catch (Exception ex) { ShowToast("Không phục hồi được dữ liệu: " + ex.Message); }
     }

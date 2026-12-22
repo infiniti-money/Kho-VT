@@ -28,7 +28,6 @@ jobs:
         run: |
           $required = @(
             "publish-reconciled/HISA Quan Ly Kho.exe",
-            "publish-reconciled/data/initial_data.json",
             "publish-reconciled/Web/charts.html"
           )
           foreach ($file in $required) {

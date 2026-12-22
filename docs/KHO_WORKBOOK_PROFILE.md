@@ -49,13 +49,13 @@ Nguồn: tệp `KHO(1).xlsx` do người dùng cung cấp riêng trong phiên l�
 ## Bằng chứng kiểm thử & cảnh báo
 - Bản gốc có 2 liên kết workbook ngoài; phải giữ toàn bộ externalLinks, customXml, charts, drawing và validation nguyên trạng.
 - Phát hiện sẵn công thức `#REF!` trên sheet Dashboard. Đó là vấn đề **đã tồn tại trong file đầu vào**; vì theo yêu cầu chỉ hai sheet, tính năng đồng bộ **không tự sửa Dashboard**.
-- `PrimaryWorkbookInspector` xác minh tiêu đề, số giao dịch chưa hoàn chỉnh, ô công thức có thể bị xóa và chỗ còn trống. Mục tiêu trước mắt là kiểm tra **chỉ đọc**, hoàn toàn không sửa workbook.
+- `PrimaryWorkbookInspector` xác minh tiêu đề, số giao dịch chưa hoàn chỉnh, ô công thức có thể bị xóa và chỗ còn trống.
+- Khi ứng dụng cần lưu trạng thái HISA, chỉ thêm/cập nhật sheet `veryHidden` `_HISA_STATE` cùng metadata OOXML cần thiết. Sheet nghiệp vụ và các ZIP part gốc khác phải được giữ nguyên; fingerprint nghiệp vụ loại trừ đúng phần trạng thái HISA và metadata của nó.
 
-## Kế hoạch ghi sau khi nghiệm thu
-1. Xây dựng đề xuất thay đổi **theo từng ô được phép**, ghi vào **bản sao riêng**, sao lưu file nguồn nguyên byte.
-2. Khi ghi phải có khóa độc quyền suốt giao dịch, kiểm tra phiên bản/hash (nếu file Excel đang mở: chỉ đọc, **không ghi**), kiểm soát xung đột giữa lần đọc và ghi.
-3. Giữ nguyên các ZIP part của 5 sheet không liên quan và bảo toàn `f` (formula) cùng kiểu dữ liệu/định dạng trong hai sheet nghiệp vụ.
-4. Kiểm tra lại tệp bản sao trong Microsoft Excel, xác minh công thức thực sự tính lại và dữ liệu lịch sử không bị cộng trùng.
-5. Chỉ khi các ca kiểm thử đầy đủ đạt mới kích hoạt lệnh ghi vào file kho chính.
-
+## Quy tắc vận hành sau khi chuyển sang workbook duy nhất
+1. `kho.xlsx` là nguồn dữ liệu duy nhất; trạng thái ứng dụng được lưu trong `_HISA_STATE`.
+2. Writer nhập/xuất, phiếu yêu cầu và sửa danh mục chỉ ghi các ô/sheet đã được kiểm chứng; không ghi đè công thức.
+3. Mỗi lần ghi phải có khóa độc quyền, kiểm tra fingerprint, sao lưu, ghi tệp tạm, xác minh và thay thế nguyên tử.
+4. Nếu Excel đang mở, workbook thay đổi ngoài HISA hoặc công thức bị thiếu, phải dừng ghi và đối chiếu/khôi phục thủ công.
+5. Nghiệm thu workbook thật phải xác minh charts, external links, công thức, phiếu in, backup/restore và số tồn sau giao dịch.
 File Excel gốc không nằm trong thư mục cài ứng dụng, nên nâng cấp HISA không được thay thế file hoặc API key Gemini lưu riêng ở hồ sơ Windows.

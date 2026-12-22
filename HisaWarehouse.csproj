@@ -36,7 +36,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="data\initial_data.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="static\vendor\chart.umd.min.js" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="static\vendor\LICENSE.chartjs.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Web\**\*" CopyToOutputDirectory="PreserveNewest" />

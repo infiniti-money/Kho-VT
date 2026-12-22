@@ -157,10 +157,18 @@ public static class PrimaryWorkbookReconciler
             };
         }).ToList();
         state.Transactions = new ObservableCollection<InventoryTransaction>(local.Concat(source));
-        // Accepted Excel material requests replace their local cache, not stock.
-        // Older workbooks without the optional sheet keep existing HISA requests.
+        // Reconcile requests by stable ID: Excel is authoritative for matching
+        // records, while HISA-only requests are retained so no local history is lost.
+        // Requests never affect stock; persistence writes the merged set back to
+        // the existing Phiếu yêu cầu columns only.
         if (preview.RequestsFromExcel is not null)
-            state.MaterialRequests = new ObservableCollection<MaterialRequest>(preview.RequestsFromExcel);
+        {
+            var excelById = preview.RequestsFromExcel.ToDictionary(x => x.Id, StringComparer.Ordinal);
+            var merged = preview.RequestsFromExcel.ToList();
+            merged.AddRange(state.MaterialRequests.Where(local => !excelById.ContainsKey(local.Id)));
+            state.MaterialRequests = new ObservableCollection<MaterialRequest>(merged
+                .OrderBy(x => x.Date).ThenBy(x => x.DocNo, StringComparer.Ordinal));
+        }
         state.PrimaryExcelPath = preview.WorkbookPath;
         state.PrimarySyncFingerprint = preview.WorkbookHash;
         state.PrimaryExcelSyncedWriteUtc = preview.SavedUtc;
@@ -213,11 +221,8 @@ public static class PrimaryWorkbookReconciler
             throw new InvalidDataException("Excel còn yêu cầu tính lại công thức. Hãy mở KHO.xlsx bằng Microsoft Excel, tính lại và lưu trước khi dùng tồn hiện tại F làm nguồn chuẩn.");
     }
 
-    public static string Fingerprint(string path)
-    {
-        using var snapshot = ExcelReadSnapshot.Capture(path);
-        return Convert.ToHexString(SHA256.HashData(snapshot));
-    }
+    public static string Fingerprint(string path) =>
+        WorkbookFingerprint.Compute(path);
 
     private static string StateSignature(InventoryState state)
     {

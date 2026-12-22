@@ -109,11 +109,11 @@ public static class AnCatalogEditService
         {
             using (var source = new FileStream(plan.Path, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                var hash = Convert.ToHexString(SHA256.HashData(source));
-                if (!hash.Equals(plan.OriginalHash, StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("KHO.xlsx đã đổi sau khi xem trước. An hủy sửa file.");
                 source.Position = 0;
                 using var zip = new ZipArchive(source, ZipArchiveMode.Read, true);
+                var hash = WorkbookFingerprint.Compute(zip);
+                if (!hash.Equals(plan.OriginalHash, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("KHO.xlsx đã đổi sau khi xem trước. An hủy sửa file.");
                 var sheetPath = ResolveCatalogPart(zip);
                 var catalog = Load(zip, sheetPath);
                 var cell = catalog.Descendants(M + "c").FirstOrDefault(c =>
@@ -180,14 +180,17 @@ public static class AnCatalogEditService
                     if (!SHA256.HashData(before).SequenceEqual(SHA256.HashData(after)))
                         throw new InvalidDataException("An đã thay đổi thành phần ngoài phạm vi. Hủy sửa.");
                 }
-                stagedHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(staged)));
+                stagedHash = WorkbookFingerprint.Compute(staged);
             }
             status = WorkbookWriteSafety.Inspect(plan.Path);
             if (!status.CanAttemptWrite) throw new IOException(status.Message);
             using (var guard = new FileStream(plan.Path, FileMode.Open, FileAccess.Read, FileShare.None))
-                if (!Convert.ToHexString(SHA256.HashData(guard)).Equals(
+            {
+                using var guardZip = new ZipArchive(guard, ZipArchiveMode.Read, leaveOpen: true);
+                if (!WorkbookFingerprint.Compute(guardZip).Equals(
                     plan.OriginalHash, StringComparison.OrdinalIgnoreCase))
                     throw new IOException("KHO.xlsx thay đổi trước khi ghi. An hủy thao tác.");
+            }
 
             File.Replace(staged, plan.Path, backup, ignoreMetadataErrors: false);
             return new Result(backup, stagedHash);

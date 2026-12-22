@@ -62,7 +62,11 @@ public static class MaterialRequestWorkbookWriter
             using (var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
             {
                 sourceHash = SHA256.HashData(source);
-                if (!Convert.ToHexString(sourceHash).Equals(expectedWorkbookHash, StringComparison.OrdinalIgnoreCase))
+                source.Position = 0;
+                string sourceFingerprint;
+                using (var sourceZip = new ZipArchive(source, ZipArchiveMode.Read, leaveOpen: true))
+                    sourceFingerprint = WorkbookFingerprint.Compute(sourceZip);
+                if (!sourceFingerprint.Equals(expectedWorkbookHash, StringComparison.OrdinalIgnoreCase))
                     throw new IOException("KHO.xlsx đã đổi kể từ lần đồng bộ. Hãy đồng bộ Excel trước khi ghi phiếu yêu cầu.");
                 source.Position = 0;
                 using var copy = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -182,7 +186,7 @@ public static class MaterialRequestWorkbookWriter
                 // Leave every other sheet, formula, chart, external link, and table untouched.
                 Replace(zip, sheetPath, requestSheet);
             }
-            var stagedHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(temp)));
+            var stagedHash = WorkbookFingerprint.Compute(temp);
             var current = WorkbookWriteSafety.Inspect(path);
             if (!current.CanAttemptWrite) throw new IOException(current.Message);
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
