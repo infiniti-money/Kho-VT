@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../../Services/ZaloBotSecurity.cs" Link="ZaloBotSecurity.cs" />
     <Compile Include="../../Services/ZaloBotLearning.cs" Link="ZaloBotLearning.cs" />
+    <Compile Include="../../Services/ZaloAiSupervisor.cs" Link="ZaloAiSupervisor.cs" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.14" />
   </ItemGroup>
 </Project>
