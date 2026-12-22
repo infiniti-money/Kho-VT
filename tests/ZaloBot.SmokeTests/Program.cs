@@ -31,7 +31,7 @@ var loaded = store.Load();
 Assert(loaded is not null, "DPAPI config did not load.");
 Assert(loaded!.BotToken == "123456:token-secret", "Bot token roundtrip failed.");
 Assert(loaded.WebhookSecret == "webhook-secret-strong", "Webhook secret roundtrip failed.");
-Assert(loaded.Grants.Length == 3, "Grant list roundtrip failed.");
+Assert(loaded.Grants.Length == grants.Length, "Grant list roundtrip failed.");
 store.Delete();
 Assert(store.Load() is null, "Deleted config still exists.");
 Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
