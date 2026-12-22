@@ -412,6 +412,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <Button Content="Thiết lập / xác minh kết nối Supabase" Style="{StaticResource PrimaryButton}" Click="ConfigureSupabase_Click" Margin="0,0,8,0"/>
                                     <Button Content="Xem trước dữ liệu chuyển đổi" Style="{StaticResource SecondaryButton}" Click="PreviewSupabaseMigration_Click"/>
+                                    <Button Content="Import có kiểm soát" Style="{StaticResource SecondaryButton}" Click="ImportSupabaseMigration_Click" Margin="8,0,0,0"/>
                                     <TextBlock Text="Chưa chuyển dữ liệu" Foreground="#9A6500" FontSize="11" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 </StackPanel>
                                 <TextBlock x:Name="SupabaseMigrationPreviewText" Text="Chưa chạy kiểm tra dữ liệu nguồn." Foreground="#586C84" FontSize="11" TextWrapping="Wrap" Margin="0,9,0,0"/>
