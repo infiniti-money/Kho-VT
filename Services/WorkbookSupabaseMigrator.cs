@@ -1,5 +1,6 @@
 using System.IO;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -98,6 +99,50 @@ public sealed class WorkbookSupabaseMigrator
         if (current.Sha256 != approvedPreview.Sha256 || current.ByteLength != approvedPreview.ByteLength)
             throw new IOException("Workbook đã thay đổi sau preview. Hãy tạo preview mới; không tiếp tục import.");
 
+        var membership = await _client.GetMembershipAsync(cancellationToken);
+        var role = membership?["role"]?.GetValue<string>() ?? "";
+        if (membership?["active"]?.GetValue<bool>() != true || role is not ("owner" or "manager"))
+            throw new UnauthorizedAccessException("Chỉ owner/manager Kho-VT được phép chạy migration.");
+
+        var runId = new Guid(SHA256.HashData(Encoding.UTF8.GetBytes(current.Sha256)).AsSpan(0, 16)).ToString();
+        var existingRuns = await _client.SelectAsync("warehouse_migration_runs",
+            "select=id,status&source_fingerprint=eq." + Uri.EscapeDataString(current.Sha256) + "&limit=1",
+            cancellationToken);
+        if (existingRuns.Count == 0)
+        {
+            foreach (var table in new[] { "inventory_items", "stock_balances", "inventory_transactions",
+                         "pending_movements", "material_requests", "warehouse_settings" })
+            {
+                var existingRows = await _client.SelectAsync(table, "select=*&limit=1", cancellationToken);
+                if (existingRows.Count != 0)
+                    throw new InvalidOperationException(
+                        $"Bảng {table} đã có dữ liệu. Từ chối import để tránh ghi đè; chỉ tiếp tục với migration run cùng fingerprint đã được ghi nhận.");
+            }
+            var startAudit = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["id"] = runId,
+                    ["source_fingerprint"] = current.Sha256,
+                    ["source_file_name"] = current.SourceFile,
+                    ["source_byte_length"] = current.ByteLength,
+                    ["status"] = "importing",
+                    ["counts"] = JsonSerializer.SerializeToNode(new
+                    {
+                        current.Items, current.Balances, current.Transactions,
+                        current.PendingMovements, current.MaterialRequests
+                    })
+                }
+            };
+            await _client.UpsertAsync("warehouse_migration_runs", startAudit, "id", cancellationToken);
+        }
+        else
+        {
+            var status = existingRuns[0]?["status"]?.GetValue<string>();
+            if (status is not ("importing" or "verified"))
+                throw new InvalidOperationException("Migration run cùng fingerprint đang ở trạng thái không thể tiếp tục: " + status);
+        }
+
         var backup = await CreateImmutableBackupAsync(workbookPath,
             Path.Combine(Path.GetDirectoryName(Path.GetFullPath(workbookPath))!, "Supabase-Migration-Backups"),
             cancellationToken);
@@ -171,7 +216,7 @@ public sealed class WorkbookSupabaseMigrator
         {
             new JsonObject
             {
-                ["id"] = Guid.NewGuid().ToString(),
+                ["id"] = runId,
                 ["source_fingerprint"] = current.Sha256,
                 ["source_file_name"] = current.SourceFile,
                 ["source_byte_length"] = current.ByteLength,
