@@ -2,7 +2,7 @@ name: Windows build
 
 on:
   push:
-    branches: [main, feat/zalo-bot-integration]
+    branches: [main, feat/zalo-bot-integration, feat/single-kho-xlsx-storage]
   pull_request:
     branches: [main, feat/single-kho-xlsx-storage]
   workflow_dispatch:
