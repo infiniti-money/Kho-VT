@@ -1204,6 +1204,7 @@ public partial class MainWindow : Window
             {
                 expectedExcelHash = formulaCheck.WorkbookHash;
                 State.PrimarySyncFingerprint = formulaCheck.WorkbookHash;
+                _workbookHash = formulaCheck.WorkbookHash;
                 State.PrimaryExcelSyncedWriteUtc = File.GetLastWriteTimeUtc(path);
                 if (!await PersistAsync(false))
                     throw new IOException("Đã phục hồi công thức nhưng không lưu được dấu vân tay Excel. " +
