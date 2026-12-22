@@ -35,6 +35,10 @@ void Build(bool missingFormula = false, bool wrongHeader = false)
     Add("xl/_rels/workbook.xml.rels", new XDocument(new XElement(pr + "Relationships",
         new XElement(pr + "Relationship", new XAttribute("Id", "rId1"), new XAttribute("Target", "worksheets/sheet1.xml"), new XAttribute("Type", "worksheet")),
         new XElement(pr + "Relationship", new XAttribute("Id", "rId2"), new XAttribute("Target", "worksheets/sheet2.xml"), new XAttribute("Type", "worksheet")))));
+    Add("[Content_Types].xml", new XDocument(new XElement(XNamespace.Get("http://schemas.openxmlformats.org/package/2006/content-types") + "Types",
+        new XElement(XNamespace.Get("http://schemas.openxmlformats.org/package/2006/content-types") + "Default", new XAttribute("Extension", "rels"), new XAttribute("ContentType", "application/vnd.openxmlformats-package.relationships+xml")),
+        new XElement(XNamespace.Get("http://schemas.openxmlformats.org/package/2006/content-types") + "Default", new XAttribute("Extension", "xml"), new XAttribute("ContentType", "application/xml")),
+        new XElement(XNamespace.Get("http://schemas.openxmlformats.org/package/2006/content-types") + "Override", new XAttribute("PartName", "/xl/workbook.xml"), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml")))));
 
     var catHeaders = new[] { "Mã hàng", "Tên hàng", "Đơn vị", "Tồn đầu", "Tồn tối thiểu", "Tồn hiện tại" };
     if (wrongHeader) catHeaders[5] = "Số dư tự nhập";
@@ -85,6 +89,22 @@ try
         throw new Exception("Workbook sheet/formula/stock inspection was incorrect.");
     checks++;
     Console.WriteLine("OK structured read-only analysis and incomplete-transaction warning");
+    var stateJson = "{\\"warehouses\\":[\\"Kho tổng\\"],\\"note\\":\\"Thử nghiệm tiếng Việt & <XML> \\uD83D\\uDE80\\"}";
+    WorkbookStateStore.Write(path, stateJson);
+    if (WorkbookStateStore.Read(path) != stateJson)
+        throw new Exception("HISA state did not round-trip through kho.xlsx.");
+    var afterStateWrite = PrimaryWorkbookInspector.Inspect(path);
+    if (afterStateWrite.MissingProtectedFormulas != 0 || afterStateWrite.CatalogItems != 1)
+        throw new Exception("Writing HISA state changed original stock formulas or catalog.");
+    using (var zip = ZipFile.OpenRead(path))
+    {
+        var book = XDocument.Load(zip.GetEntry("xl/workbook.xml")!.Open());
+        var stateSheet = book.Descendants(m + "sheet").Single(x => (string?)x.Attribute("name") == "HISA_State");
+        if ((string?)stateSheet.Attribute("state") != "veryHidden")
+            throw new Exception("HISA_State worksheet is not veryHidden.");
+    }
+    checks++;
+    Console.WriteLine("OK single-workbook HISA state round-trip preserves original sheets and formulas");
     File.Delete(path);
 
     Build(missingFormula: true);
