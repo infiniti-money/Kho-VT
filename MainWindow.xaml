@@ -410,9 +410,11 @@
                                 <TextBlock Text="Supabase PostgreSQL · Kết nối online" Style="{StaticResource SectionTitle}"/>
                                 <TextBlock Text="Thiết lập project riêng và xác minh tài khoản có membership Kho-VT. Chức năng này chưa chuyển nguồn nghiệp vụ; Excel vẫn được bảo toàn cho tới khi hoàn tất nhập, đối chiếu và nghiệm thu." Foreground="#78899E" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,9"/>
                                 <StackPanel Orientation="Horizontal">
-                                    <Button Content="Thiết lập / xác minh kết nối Supabase" Style="{StaticResource PrimaryButton}" Click="ConfigureSupabase_Click"/>
+                                    <Button Content="Thiết lập / xác minh kết nối Supabase" Style="{StaticResource PrimaryButton}" Click="ConfigureSupabase_Click" Margin="0,0,8,0"/>
+                                    <Button Content="Xem trước dữ liệu chuyển đổi" Style="{StaticResource SecondaryButton}" Click="PreviewSupabaseMigration_Click"/>
                                     <TextBlock Text="Chưa chuyển dữ liệu" Foreground="#9A6500" FontSize="11" VerticalAlignment="Center" Margin="12,0,0,0"/>
                                 </StackPanel>
+                                <TextBlock x:Name="SupabaseMigrationPreviewText" Text="Chưa chạy kiểm tra dữ liệu nguồn." Foreground="#586C84" FontSize="11" TextWrapping="Wrap" Margin="0,9,0,0"/>
                             </StackPanel>
                         </Border>
                         <TextBlock x:Name="SystemInfoText" Visibility="Collapsed"/>
