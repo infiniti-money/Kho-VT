@@ -50,10 +50,10 @@ var sensitive = learning.Propose(ZaloKnowledgeSource.Procedure,
 Assert(knowledgeStore.Load().Pending.Any(x => x.Id == sensitive.Id),
     "Business-critical knowledge must remain pending.");
 var deniedReview = false;
-try { learning.Review(sensitive.Id, approve: true, "read-only", hasApprovalPermission: false); }
+try { learning.Review(sensitive.Id, approve: true, reviewer: "read-only", hasApprovalPermission: false); }
 catch (UnauthorizedAccessException) { deniedReview = true; }
 Assert(deniedReview, "Knowledge approval must enforce a separate permission.");
-Assert(learning.Review(sensitive.Id, approve: true, "warehouse-admin", hasApprovalPermission: true),
+Assert(learning.Review(sensitive.Id, approve: true, reviewer: "warehouse-admin", hasApprovalPermission: true),
     "Authorized reviewer could not approve knowledge.");
 Assert(knowledgeStore.Load().Published.Any(x => x.Id == sensitive.Id),
     "Approved knowledge was not published.");
@@ -62,6 +62,24 @@ var excelRejected = false;
 try { learning.Propose(ZaloKnowledgeSource.Excel, "Tồn mã A01?", "Còn 12 cái.", "trainer", "A01=12"); }
 catch (InvalidOperationException) { excelRejected = true; }
 Assert(excelRejected, "Workbook facts must never be copied into chatbot memory.");
+var schema = learning.Propose(ZaloKnowledgeSource.Excel,
+    "Cột nào lưu số lượng yêu cầu?",
+    "Cột N trong sheet Phiếu yêu cầu lưu số lượng yêu cầu.",
+    "trainer", "workbook-schema-column-n");
+Assert(knowledgeStore.Load().Pending.Any(x => x.Id == schema.Id),
+    "Excel schema knowledge must require review.");
+var reportRejected = false;
+try { learning.Propose(ZaloKnowledgeSource.Report, "Tồn kho hôm nay?", "Tổng tồn là 250.", "trainer", "report-250"); }
+catch (InvalidOperationException) { reportRejected = true; }
+Assert(reportRejected, "Report metrics must remain live in kho.xlsx.");
+var conversation = learning.Propose(ZaloKnowledgeSource.Conversation,
+    "Làm sao hỏi chatbot?",
+    "Liên hệ admin qua admin@example.com hoặc số 0912345678.",
+    "trainer", "conversation-redaction");
+var safeConversation = knowledgeStore.Load().Published.Single(x => x.Id == conversation.Id);
+Assert(!safeConversation.Answer.Contains("admin@example.com") &&
+       !safeConversation.Answer.Contains("0912345678"),
+    "Conversation PII must be redacted before persistence.");
 
 File.Delete(knowledgePath);
 Directory.Delete(Path.GetDirectoryName(knowledgePath)!, recursive: true);
