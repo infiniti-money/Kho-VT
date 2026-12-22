@@ -97,12 +97,13 @@ public static class PrimaryWorkbookTransactionWriter
             using (var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
             {
                 originalHash = SHA256.HashData(source);
-                if (expectedWorkbookHash is not null &&
-                    !Convert.ToHexString(originalHash).Equals(expectedWorkbookHash, StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("KHO.xlsx đã được thay đổi ngoài HISA từ lần đồng bộ/ghi gần nhất. " +
-                        "Hãy mở Excel, tính lại và lưu rồi đồng bộ từ Excel trước khi ghi phiếu mới.");
                 source.Position = 0;
                 using var originalZip = new ZipArchive(source, ZipArchiveMode.Read, leaveOpen: true);
+                var sourceFingerprint = WorkbookStateStore.ComputeFingerprint(originalZip);
+                if (expectedWorkbookHash is not null &&
+                    !sourceFingerprint.Equals(expectedWorkbookHash, StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("KHO.xlsx đã được thay đổi ngoài HISA từ lần đồng bộ/ghi gần nhất. " +
+                        "Hãy mở Excel, tính lại và lưu rồi đồng bộ từ Excel trước khi ghi phiếu mới.");
                 var sheetEntry = ResolveSheet(originalZip, "Nhập Xuất");
                 XDocument document = LoadXml(originalZip, sheetEntry);
                 var workbookMetadata = LoadXml(originalZip, "xl/workbook.xml");
@@ -280,7 +281,7 @@ public static class PrimaryWorkbookTransactionWriter
                 }
                 // The exact staged bytes become the next optimistic-concurrency
                 // fingerprint. A later manual Excel save must invalidate it.
-                stagedHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(temp)));
+                stagedHash = WorkbookStateStore.ComputeFingerprint(temp);
             }
 
             // Fail closed if Excel reopened or source changed between staging and commit.
