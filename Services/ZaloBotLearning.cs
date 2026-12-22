@@ -134,9 +134,16 @@ public sealed class ZaloBotLearningService
 
         // Excel and reports may teach stable structure/interpretation only.
         // Numeric balances, quantities, prices and dated facts stay live in kho.xlsx.
+        var combined = question + " " + answer;
         if ((source is ZaloKnowledgeSource.Excel or ZaloKnowledgeSource.Report) &&
-            Regex.IsMatch(question + " " + answer, @"\d|[₫$€]|%", RegexOptions.CultureInvariant))
+            Regex.IsMatch(combined, @"\d|[₫$€]|%", RegexOptions.CultureInvariant))
             throw new InvalidOperationException("Không được lưu số dư, số lượng, giá trị hoặc số liệu báo cáo vào bộ nhớ chatbot; hãy truy vấn trực tiếp kho.xlsx.");
+        if (source == ZaloKnowledgeSource.Excel &&
+            !Regex.IsMatch(combined, @"\b(sheet|cột|ô|công thức|header)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            throw new InvalidOperationException("Nguồn Excel chỉ được dạy cấu trúc sheet/cột/ô/công thức, không được dạy dữ kiện vật tư.");
+        if (source == ZaloKnowledgeSource.Report &&
+            !Regex.IsMatch(combined, @"\b(cách đọc|phương pháp|định nghĩa|công thức|chỉ số)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant))
+            throw new InvalidOperationException("Nguồn báo cáo chỉ được dạy phương pháp đọc/định nghĩa chỉ số, không lưu kết quả báo cáo.");
 
         var sensitivity = source is ZaloKnowledgeSource.Procedure or ZaloKnowledgeSource.Excel ||
             SensitivePattern.IsMatch(question) || SensitivePattern.IsMatch(answer)
