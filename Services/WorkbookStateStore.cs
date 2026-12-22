@@ -236,6 +236,14 @@ public static class WorkbookStateStore
             foreach (var warehouse in state.Warehouses) item.WarehouseStocks.TryAdd(warehouse, 0);
             if (string.IsNullOrWhiteSpace(item.Barcode)) item.Barcode = item.Sku;
         }
+        static List<string> Merge(IEnumerable<string> existing, IEnumerable<string?> discovered) =>
+            existing.Concat(discovered).Where(value => !string.IsNullOrWhiteSpace(value))
+                .Select(value => value!.Trim()).Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(value => value, StringComparer.CurrentCultureIgnoreCase).ToList();
+        state.Categories = Merge(state.Categories, state.Products.Select(item => item.Category));
+        state.Units = Merge(state.Units, state.Products.Select(item => item.Unit));
+        state.Departments = Merge(state.Departments, state.Products.Select(item => item.Department));
+        state.Recipients = Merge(state.Recipients, state.Transactions.Select(item => item.Partner));
         PrintTemplateService.EnsureDefaults(state);
         state.AppVersion = Math.Max(state.AppVersion, 3);
     }
