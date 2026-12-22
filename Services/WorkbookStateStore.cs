@@ -1,3 +1,4 @@
+using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -37,7 +38,7 @@ public static class WorkbookStateStore
             ?? throw new InvalidDataException("Không tìm thấy sheet trạng thái HISA.");
         var target = (string?)relation.Attribute("Target")
             ?? throw new InvalidDataException("Sheet trạng thái HISA thiếu đường dẫn.");
-        var part = new Uri(new Uri("https://local/xl/workbook.xml"), target).AbsolutePath.TrimStart('/');
+        var part = NormalizeSheetPart(target);
         if (!part.StartsWith("xl/worksheets/", StringComparison.Ordinal) || part.Contains("..", StringComparison.Ordinal))
             throw new InvalidDataException("Đường dẫn sheet trạng thái HISA không hợp lệ.");
         var xml = Load(zip, part);
@@ -78,7 +79,7 @@ public static class WorkbookStateStore
                         (string?)x.Attribute("Id") == relationId)
                         ?? throw new InvalidDataException("Không tìm thấy quan hệ HISA_State.");
                     var target = (string?)rel.Attribute("Target") ?? "";
-                    sheetPart = new Uri(new Uri("https://local/xl/workbook.xml"), target).AbsolutePath.TrimStart('/');
+                    sheetPart = NormalizeSheetPart(target);
                     sheetId = (uint?)existing.Attribute("sheetId") ?? 0;
                 }
                 else
@@ -143,6 +144,17 @@ public static class WorkbookStateStore
         {
             if (File.Exists(temp)) File.Delete(temp);
         }
+    }
+
+    private static string NormalizeSheetPart(string target)
+    {
+        var value = target.Replace('\\\\', '/').TrimStart('/');
+        if (!value.StartsWith("xl/", StringComparison.OrdinalIgnoreCase))
+            value = "xl/" + value;
+        if (!value.StartsWith("xl/worksheets/", StringComparison.OrdinalIgnoreCase) ||
+            value.Split('/').Any(segment => segment == ".."))
+            throw new InvalidDataException("Đường dẫn sheet HISA_State không hợp lệ.");
+        return value;
     }
 
     private static XElement Row(int row, string value) =>
