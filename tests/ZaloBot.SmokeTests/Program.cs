@@ -41,7 +41,7 @@ var learning = new ZaloBotLearningService(knowledgeStore);
 var general = learning.Propose(ZaloKnowledgeSource.Error,
     "Chatbot trả lời thế nào khi không hiểu câu hỏi?",
     "Chatbot cần hỏi lại một câu ngắn để làm rõ yêu cầu.",
-    "trainer", "case-001", policy, "user-trainer");
+    "case-001", policy, "user-trainer");
 Assert(knowledgeStore.Load().Published.Any(x => x.Id == general.Id),
     "General knowledge should be auto-published in mode B.");
 Assert(learning.TryAnswer("Khi bot không hiểu câu hỏi thì sao?") is not null,
@@ -50,36 +50,36 @@ Assert(learning.TryAnswer("Khi bot không hiểu câu hỏi thì sao?") is not n
 var sensitive = learning.Propose(ZaloKnowledgeSource.Procedure,
     "Quy trình duyệt phiếu nhập kho như thế nào?",
     "Người có quyền phải mở ứng dụng và xác nhận trực tiếp.",
-    "trainer", "procedure-approve-001", policy, "user-trainer");
+    "procedure-approve-001", policy, "user-trainer");
 Assert(knowledgeStore.Load().Pending.Any(x => x.Id == sensitive.Id),
     "Business-critical knowledge must remain pending.");
 var deniedReview = false;
-try { learning.Review(sensitive.Id, approve: true, reviewer: "read-only", reviewerId: "user-read", accessPolicy: policy); }
+try { learning.Review(sensitive.Id, approve: true, reviewerId: "user-read", accessPolicy: policy); }
 catch (UnauthorizedAccessException) { deniedReview = true; }
 Assert(deniedReview, "Knowledge approval must enforce a separate permission.");
-Assert(learning.Review(sensitive.Id, approve: true, reviewer: "warehouse-admin", reviewerId: "user-knowledge-admin", accessPolicy: policy),
+Assert(learning.Review(sensitive.Id, approve: true, reviewerId: "user-knowledge-admin", accessPolicy: policy),
     "Authorized reviewer could not approve knowledge.");
 Assert(knowledgeStore.Load().Published.Any(x => x.Id == sensitive.Id),
     "Approved knowledge was not published.");
 
 var excelRejected = false;
-try { learning.Propose(ZaloKnowledgeSource.Excel, "Tồn mã A01?", "Còn 12 cái.", "trainer", "A01=12", policy, "user-trainer"); }
+try { learning.Propose(ZaloKnowledgeSource.Excel, "Tồn mã A01?", "Còn 12 cái.", "A01=12", policy, "user-trainer"); }
 catch (InvalidOperationException) { excelRejected = true; }
 Assert(excelRejected, "Workbook facts must never be copied into chatbot memory.");
 var schema = learning.Propose(ZaloKnowledgeSource.Excel,
     "Cột nào lưu số lượng yêu cầu?",
     "Cột N trong sheet Phiếu yêu cầu lưu số lượng yêu cầu.",
-    "trainer", "workbook-schema-column-n", policy, "user-trainer");
+    "workbook-schema-column-n", policy, "user-trainer");
 Assert(knowledgeStore.Load().Pending.Any(x => x.Id == schema.Id),
     "Excel schema knowledge must require review.");
 var reportRejected = false;
-try { learning.Propose(ZaloKnowledgeSource.Report, "Tồn kho hôm nay?", "Tổng tồn là 250.", "trainer", "report-250", policy, "user-trainer"); }
+try { learning.Propose(ZaloKnowledgeSource.Report, "Tồn kho hôm nay?", "Tổng tồn là 250.", "report-250", policy, "user-trainer"); }
 catch (InvalidOperationException) { reportRejected = true; }
 Assert(reportRejected, "Report metrics must remain live in kho.xlsx.");
 var conversation = learning.Propose(ZaloKnowledgeSource.Conversation,
     "Làm sao hỏi chatbot?",
     "Liên hệ admin qua admin@example.com hoặc số 0912345678.",
-    "trainer", "conversation-redaction", policy, "user-trainer");
+    "conversation-redaction", policy, "user-trainer");
 var safeConversation = knowledgeStore.Load().Published.Single(x => x.Id == conversation.Id);
 Assert(!safeConversation.Answer.Contains("admin@example.com") &&
        !safeConversation.Answer.Contains("0912345678"),
