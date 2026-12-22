@@ -310,7 +310,7 @@ public static class WorkbookStateStore
             sheetData, new XElement(M + "pageMargins", new XAttribute("left", 0.7),
                 new XAttribute("right", 0.7), new XAttribute("top", 0.75),
                 new XAttribute("bottom", 0.75), new XAttribute("header", 0.3),
-                new XAttribute("footer", 0.3)))));
+                new XAttribute("footer", 0.3))));
     }
 
     private static XElement InlineCell(string address, string value) =>
