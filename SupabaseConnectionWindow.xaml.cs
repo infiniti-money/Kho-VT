@@ -31,11 +31,16 @@ public partial class SupabaseConnectionWindow : Window
         {
             var settings = new Services.SupabaseConnectionSettingsStore.Settings(
                 ProjectUrlBox.Text.Trim(), PublishableKeyBox.Text.Trim());
-            using var result = await ConnectAndDisposeAsync(settings, EmailBox.Text.Trim(), PasswordBox.Password);
-            Services.SupabaseConnectionSettingsStore.Save(settings);
-            PasswordBox.Clear();
-            StatusText.Text = $"Đã xác minh tài khoản Kho-VT. Vai trò: {result.Role}. Cấu hình URL/key đã mã hóa và lưu cục bộ. Chưa nhập dữ liệu, chưa đổi nguồn nghiệp vụ.";
-            DialogResult = true;
+            var result = await new Services.SupabaseConnectionService()
+                .ConnectAsync(settings, EmailBox.Text.Trim(), PasswordBox.Password);
+            try
+            {
+                Services.SupabaseConnectionSettingsStore.Save(settings);
+                PasswordBox.Clear();
+                StatusText.Text = $"Đã xác minh tài khoản Kho-VT. Vai trò: {result.Role}. Cấu hình URL/key đã mã hóa và lưu cục bộ. Chưa nhập dữ liệu, chưa đổi nguồn nghiệp vụ.";
+                DialogResult = true;
+            }
+            finally { result.Client.Dispose(); }
         }
         catch (Exception ex)
         {
@@ -43,17 +48,6 @@ public partial class SupabaseConnectionWindow : Window
             StatusText.Text = "Kết nối chưa thành công: " + ex.Message;
         }
         finally { ConnectButton.IsEnabled = true; }
-    }
-
-    private static async Task<Services.SupabaseConnectionService.ConnectionResult> ConnectAndDisposeAsync(
-        Services.SupabaseConnectionSettingsStore.Settings settings, string email, string password)
-    {
-        var result = await new Services.SupabaseConnectionService()
-            .ConnectAsync(settings, email, password);
-        // The connection window verifies identity and membership only. Runtime
-        // data access is deliberately not switched on by this setup action.
-        result.Client.Dispose();
-        return result with { Client = null! };
     }
 
     private void Cancel_Click(object sender, RoutedEventArgs e) => DialogResult = false;
