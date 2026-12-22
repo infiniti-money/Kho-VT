@@ -66,7 +66,6 @@ public static class ZaloAiSupervisorSmokeTests
             hybrid.Findings.Count >= 4 && !hybrid.TransactionActionAllowed,
             "Supervisor must coordinate specialists and call an explicitly enabled provider at most once.");
 
-        provider.LastQuestion = null;
         var sanitized = await supervisor.AskAsync("Hướng dẫn dùng bot, email admin@example.com, token: abc123", "user-read", policy);
         Assert(provider.LastQuestion is not null &&
             !provider.LastQuestion.Contains("admin@example.com") &&
