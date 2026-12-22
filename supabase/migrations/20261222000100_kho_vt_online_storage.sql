@@ -19,14 +19,14 @@ create table if not exists public.inventory_items (
     category text not null default 'Vật tư khác',
     unit text not null default 'Cái',
     department text not null default '',
-    min_stock double precision not null default 0,
+    min_stock numeric not null default 0,
     min_stock_defined boolean not null default false,
     active boolean not null default true,
     legacy boolean not null default false,
     image_data_url text,
     source_row integer,
-    source_current_stock double precision,
-    source_opening_stock double precision,
+    source_current_stock numeric,
+    source_opening_stock numeric,
     source_status text,
     extra jsonb not null default '{}'::jsonb,
     created_at timestamptz not null default now(),
@@ -36,7 +36,7 @@ create table if not exists public.inventory_items (
 create table if not exists public.stock_balances (
     item_id text not null references public.inventory_items(id) on delete restrict,
     warehouse text not null,
-    quantity double precision not null default 0,
+    quantity numeric not null default 0,
     updated_at timestamptz not null default now(),
     primary key (item_id, warehouse)
 );
@@ -51,7 +51,7 @@ create table if not exists public.inventory_transactions (
     item_name text not null default '',
     category text not null default '',
     unit text not null default '',
-    quantity double precision,
+    quantity numeric,
     warehouse text not null default '',
     from_warehouse text,
     to_warehouse text,
@@ -59,8 +59,8 @@ create table if not exists public.inventory_transactions (
     operator text not null default '',
     note text not null default '',
     source_alert text not null default '',
-    source_before double precision,
-    source_after double precision,
+    source_before numeric,
+    source_after numeric,
     source_row integer,
     legacy boolean not null default false,
     affects_stock boolean not null default false,
@@ -117,10 +117,10 @@ create table if not exists public.warehouse_migration_runs (
     source_fingerprint text not null,
     source_file_name text not null,
     source_byte_length bigint not null check (source_byte_length >= 0),
-    status text not null check (status in ('preview','imported','verified','rejected')),
+    status text not null check (status in ('preview','importing','imported','verified','rejected')),
     counts jsonb not null default '{}'::jsonb,
     reconciliation jsonb not null default '{}'::jsonb,
-    created_by uuid references auth.users(id),
+    created_by uuid references auth.users(id) default auth.uid(),
     created_at timestamptz not null default now(),
     verified_at timestamptz
 );
@@ -216,13 +216,13 @@ begin
         coalesce(p_transaction->>'item_name',''),
         coalesce(p_transaction->>'category',''),
         coalesce(p_transaction->>'unit',''),
-        nullif(p_transaction->>'quantity','')::double precision,
+        nullif(p_transaction->>'quantity','')::numeric,
         coalesce(p_transaction->>'warehouse',''),
         p_transaction->>'from_warehouse', p_transaction->>'to_warehouse',
         coalesce(p_transaction->>'partner',''), coalesce(p_transaction->>'operator',''),
         coalesce(p_transaction->>'note',''), coalesce(p_transaction->>'source_alert',''),
-        nullif(p_transaction->>'source_before','')::double precision,
-        nullif(p_transaction->>'source_after','')::double precision,
+        nullif(p_transaction->>'source_before','')::numeric,
+        nullif(p_transaction->>'source_after','')::numeric,
         nullif(p_transaction->>'source_row','')::integer,
         coalesce((p_transaction->>'legacy')::boolean,false),
         coalesce((p_transaction->>'affects_stock')::boolean,true),
@@ -252,7 +252,7 @@ begin
         end if;
 
         insert into public.stock_balances(item_id, warehouse, quantity, updated_at)
-        values (v_item_id, v_warehouse, v_quantity::double precision, now())
+        values (v_item_id, v_warehouse, v_quantity, now())
         on conflict (item_id, warehouse) do update
           set quantity = public.stock_balances.quantity + excluded.quantity,
               updated_at = now();
