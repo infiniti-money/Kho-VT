@@ -25,7 +25,9 @@ public sealed record ZaloPublishedKnowledge(
     string Answer,
     ZaloKnowledgeSource Source,
     DateTimeOffset PublishedAt,
-    string PublishedBy);
+    string PublishedBy,
+    string EvidenceFingerprint,
+    string CreatedBy);
 
 public sealed record ZaloKnowledgeReview(
     IReadOnlyList<ZaloKnowledgeCandidate> Pending,
@@ -105,7 +107,7 @@ public sealed class ZaloBotKnowledgeStore
 public sealed class ZaloBotLearningService
 {
     private static readonly Regex SensitivePattern = new(
-        @"\b(duyet|phê duyệt|phe duyet|nhập kho|nhap kho|xuất kho|xuat kho|ghi nhận|ghi nhan|tồn kho|ton kho|số lượng|so luong|định mức|dinh muc|nhà cung cấp|nha cung cap|giá mua|gia mua|đơn giá|don gia|thanh toán|thanh toan|công nợ|cong no|phân quyền|phan quyen|quyền truy cập|quyen truy cap)\b",
+        @"\b(duyệt|duyet|phê duyệt|phe duyet|phiếu|phieu|nhập|nhap|xuất|xuat|ghi nhận|ghi nhan|tồn kho|ton kho|số lượng|so luong|định mức|dinh muc|nhà cung cấp|nha cung cap|giá mua|gia mua|đơn giá|don gia|thanh toán|thanh toan|công nợ|cong no|phân quyền|phan quyen|quyền truy cập|quyen truy cap)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private readonly ZaloBotKnowledgeStore _store;
@@ -148,7 +150,7 @@ public sealed class ZaloBotLearningService
         if (sensitivity == ZaloKnowledgeSensitivity.General)
         {
             var published = new ZaloPublishedKnowledge(candidate.Id, candidate.Question, candidate.Answer,
-                candidate.Source, DateTimeOffset.UtcNow, "AUTO-LEARNING");
+                candidate.Source, DateTimeOffset.UtcNow, "AUTO-LEARNING", candidate.EvidenceFingerprint, candidate.CreatedBy);
             _store.Save(current with
             {
                 Published = current.Published.Where(x => !SameQuestion(x.Question, question))
@@ -180,7 +182,7 @@ public sealed class ZaloBotLearningService
         var published = approve
             ? current.Published.Where(x => !SameQuestion(x.Question, candidate.Question))
                 .Append(new ZaloPublishedKnowledge(candidate.Id, candidate.Question, candidate.Answer,
-                    candidate.Source, DateTimeOffset.UtcNow, reviewer)).ToArray()
+                    candidate.Source, DateTimeOffset.UtcNow, reviewer, candidate.EvidenceFingerprint, candidate.CreatedBy)).ToArray()
             : current.Published;
         _store.Save(current with { Pending = pending, Published = published });
         return true;
@@ -194,7 +196,7 @@ public sealed class ZaloBotLearningService
         var best = knowledge
             .Select(x => (Entry: x, Score: Similarity(query, NormalizeForMatch(x.Question))))
             .OrderByDescending(x => x.Score).FirstOrDefault();
-        return best.Entry is not null && best.Score >= 0.45 ? best.Entry.Answer : null;
+        return best.Entry is not null && best.Score >= 0.35 ? best.Entry.Answer : null;
     }
 
     private static string NormalizeContent(string value, int maxLength, string parameter)
