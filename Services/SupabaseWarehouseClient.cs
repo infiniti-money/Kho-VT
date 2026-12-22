@@ -18,6 +18,7 @@ public sealed class SupabaseWarehouseClient : IDisposable
     private readonly HttpClient _http;
     private readonly string _projectUrl;
     private readonly string _publishableKey;
+    private readonly bool _ownsHttp;
     private string? _accessToken;
     private string? _refreshToken;
     private DateTimeOffset _expiresAt;
@@ -34,6 +35,7 @@ public sealed class SupabaseWarehouseClient : IDisposable
 
         _projectUrl = uri.ToString().TrimEnd('/');
         _publishableKey = publishableKey;
+        _ownsHttp = httpClient is null;
         _http = httpClient ?? new HttpClient { Timeout = TimeSpan.FromSeconds(45) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("HISA-KhoVT/0.3");
     }
@@ -55,6 +57,27 @@ public sealed class SupabaseWarehouseClient : IDisposable
         _refreshToken = root.GetProperty("refresh_token").GetString();
         _expiresAt = DateTimeOffset.UtcNow.AddSeconds(root.TryGetProperty("expires_in", out var exp) ? exp.GetInt32() : 3600);
         if (string.IsNullOrWhiteSpace(_accessToken)) throw new InvalidDataException("Supabase không trả access token.");
+    }
+
+    public async Task<string> GetCurrentUserIdAsync(CancellationToken cancellationToken = default)
+    {
+        await EnsureSessionAsync(cancellationToken);
+        using var request = CreateRequest(HttpMethod.Get, "/auth/v1/user");
+        using var response = await _http.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        EnsureSuccess(response.StatusCode, body);
+        using var doc = JsonDocument.Parse(body);
+        return doc.RootElement.GetProperty("id").GetString()
+            ?? throw new InvalidDataException("Supabase Auth không trả user ID.");
+    }
+
+    public async Task<JsonObject?> GetMembershipAsync(CancellationToken cancellationToken = default)
+    {
+        var userId = await GetCurrentUserIdAsync(cancellationToken);
+        var rows = await SelectAsync("warehouse_memberships",
+            "select=user_id,role,active&user_id=eq." + Uri.EscapeDataString(userId) + "&limit=1",
+            cancellationToken);
+        return rows.Count == 0 ? null : rows[0] as JsonObject;
     }
 
     public async Task<JsonArray> SelectAsync(string table, string query, CancellationToken cancellationToken = default)
@@ -157,5 +180,5 @@ public sealed class SupabaseWarehouseClient : IDisposable
         throw new HttpRequestException($"Supabase trả {(int)status}: {message}", null, status);
     }
 
-    public void Dispose() => _http.Dispose();
+    public void Dispose() { if (_ownsHttp) _http.Dispose(); }
 }
