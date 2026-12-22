@@ -13,7 +13,9 @@ public enum ZaloKhoPermission
     ApproveRequest = 4,
     ReceiveStock = 8,
     IssueStock = 16,
-    ManageAccess = 32
+    ManageAccess = 32,
+    TrainKnowledge = 64,
+    ApproveKnowledge = 128
 }
 
 public sealed record ZaloBotUserGrant(string UserId, string DisplayName, ZaloKhoPermission Permissions);
