@@ -52,7 +52,10 @@ Tem SKU dùng chuẩn Code 39, hiển thị xem trước và in nhiều mã theo
 
 - `MainWindow.xaml` và `MainWindow.xaml.cs`: cửa sổ Windows, điều hướng và các màn hình nghiệp vụ.
 - `ItemEditorWindow.*`, `MovementWindow.*`, `PendingMovementsWindow.*`, `MaterialRequestsWindow.*`, `MaterialRequestEditorWindow.*`, `PrintTemplateWindow.*`, `CatalogsWindow.*`, `QuickSearchWindow.*`, `NegativeStockWindow.*`, `DetailedReportsWindow.*`, `ReferenceInventoryWindow.*`: biểu mẫu vật tư, luồng phiếu, danh mục và tra cứu/báo cáo.
-- `Services/WorkbookStateStore.cs`: lưu toàn bộ trạng thái HISA trong sheet ẩn `_HISA_STATE` của `kho.xlsx`.\n- `Services/WorkbookFingerprint.cs`: fingerprint nghiệp vụ ổn định, phân biệt thay đổi HISA với chỉnh sửa ngoài workbook.\n- `Services/WorkbookPathLocator.cs`: chỉ nhớ đường dẫn workbook trong Registry Windows.\n- `Services/InventoryStore.cs`: cầu nối di chuyển một lần từ localStorage cũ; không còn ghi dữ liệu nghiệp vụ vào localStorage.
+- `Services/WorkbookStateStore.cs`: lưu toàn bộ trạng thái HISA trong sheet ẩn `_HISA_STATE` của `kho.xlsx`.
+- `Services/WorkbookFingerprint.cs`: fingerprint nghiệp vụ ổn định, phân biệt thay đổi HISA với chỉnh sửa ngoài workbook.
+- `Services/WorkbookPathLocator.cs`: chỉ nhớ đường dẫn workbook trong Registry Windows.
+- `Services/InventoryStore.cs`: cầu nối di chuyển một lần từ localStorage cũ; không còn ghi dữ liệu nghiệp vụ vào localStorage.
 - `Services/BarcodeService.cs`: tạo hình Code 39 cho tem.
 - `Services/ExcelInventoryService.cs`: tạo mẫu, nhập danh mục và xuất báo cáo Excel.
 - `Services/ImageDataService.cs`: nén và hiển thị ảnh vật tư.
