@@ -15,7 +15,8 @@ public static class PrimaryWorkbookReader
     private static readonly XNamespace RelNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private static readonly XNamespace PkgRelNs = "http://schemas.openxmlformats.org/package/2006/relationships";
 
-    public sealed record Stock(string Sku, string Name, string Unit, double Current, double Minimum, int Row);
+    public sealed record Stock(string Sku, string Name, string Unit, double Current, double Minimum, int Row,
+        double Opening = 0, string Department = "");
     public sealed record Transaction(DateTime? Date, string Type, string Sku, double Quantity,
         int Row = 0, string Partner = "", string Note = "");
 
@@ -37,8 +38,10 @@ public static class PrimaryWorkbookReader
             if (!TryNumber(currentCell, strings, out var current))
                 throw new InvalidDataException($"Ô F{index} không có kết quả tồn hiện tại hợp lệ. Hãy mở file trong Microsoft Excel, tính toán và lưu lại trước khi đối chiếu.");
             TryNumber(Cell(row, "E" + index), strings, out var minimum);
+            TryNumber(Cell(row, "D" + index), strings, out var opening);
+            var department = Text(Cell(row, "H" + index), strings).Trim();
             result.Add(sku, new Stock(sku, Text(Cell(row, "B" + index), strings),
-                Text(Cell(row, "C" + index), strings), current, minimum, index));
+                Text(Cell(row, "C" + index), strings), current, minimum, index, opening, department));
         }
         if (result.Count == 0) throw new InvalidDataException("Danh mục của file kho chính không có mã vật tư.");
         return result;
