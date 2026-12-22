@@ -55,7 +55,8 @@ public static class InventoryStore
                 state = JsonSerializer.Deserialize<InventoryState>(await File.ReadAllTextAsync(seedPath), JsonOptions)
                     ?? throw new InvalidDataException("Tệp dữ liệu khởi tạo không đọc được.");
             }
-            if (string.IsNullOrWhiteSpace(state.PrimaryExcelPath))
+            if (string.IsNullOrWhiteSpace(state.PrimaryExcelPath) ||
+                !Path.GetFullPath(state.PrimaryExcelPath).Equals(workbookPath, StringComparison.OrdinalIgnoreCase))
             {
                 var preview = PrimaryWorkbookReconciler.Prepare(workbookPath, state);
                 PrimaryWorkbookReconciler.Apply(preview, state);
