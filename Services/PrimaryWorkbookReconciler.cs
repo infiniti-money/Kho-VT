@@ -213,11 +213,8 @@ public static class PrimaryWorkbookReconciler
             throw new InvalidDataException("Excel còn yêu cầu tính lại công thức. Hãy mở KHO.xlsx bằng Microsoft Excel, tính lại và lưu trước khi dùng tồn hiện tại F làm nguồn chuẩn.");
     }
 
-    public static string Fingerprint(string path)
-    {
-        using var snapshot = ExcelReadSnapshot.Capture(path);
-        return Convert.ToHexString(SHA256.HashData(snapshot));
-    }
+    public static string Fingerprint(string path) =>
+        WorkbookStateStore.ComputeFingerprint(path);
 
     private static string StateSignature(InventoryState state)
     {
