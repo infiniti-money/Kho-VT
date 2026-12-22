@@ -189,6 +189,11 @@ public static class WorkbookStateStore
                 state.Units.Add(item.Unit);
         }
         state.SourceAudit.CatalogCount = stocks.Count;
+        var profile = PrimaryWorkbookInspector.Inspect(path);
+        state.SourceAudit.HistoryRowsWithMissingQuantity = profile.MissingTransactionQuantities;
+        state.SourceAudit.HistoryRowsWithMissingType = profile.IncompleteTransactions;
+        state.SourceAudit.ExternalWorkbookLinks = profile.ExternalLinkParts;
+        state.SourceAudit.FormulaCount = profile.MinimumFormulaCells + profile.QuantityFormulaCells;
         foreach (var tx in PrimaryWorkbookReader.ReadTransactions(path))
         {
             state.Transactions.Add(new InventoryTransaction
