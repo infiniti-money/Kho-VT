@@ -15,6 +15,31 @@ public static class InventoryStore
         WriteIndented = false
     };
 
+    /// <summary>
+    /// One-time migration only: read the former WebView cache without creating
+    /// seed data or writing anything back to localStorage.
+    /// </summary>
+    public static async Task<InventoryState?> TryLoadLegacyAsync(CoreWebView2 storageCore)
+    {
+        var encoded = await storageCore.ExecuteScriptAsync($"localStorage.getItem({JsonSerializer.Serialize(StorageKey)});");
+        var json = JsonSerializer.Deserialize<string>(encoded);
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        var saved = JsonSerializer.Deserialize<InventoryState>(json, JsonOptions);
+        if (saved is null) throw new InvalidDataException("Dữ liệu HISA cũ không đọc được để di chuyển sang kho.xlsx.");
+        if (saved.AppVersion < 3) MigrateCatalogs(saved);
+        Normalize(saved);
+        return saved;
+    }
+
+    /// <summary>Clear the former cache only after the embedded workbook state is verified.</summary>
+    public static async Task ClearLegacyAsync(CoreWebView2 storageCore)
+    {
+        var key = JsonSerializer.Serialize(StorageKey);
+        var result = await storageCore.ExecuteScriptAsync($"localStorage.removeItem({key}); localStorage.getItem({key}) === null;");
+        if (!string.Equals(result, "true", StringComparison.Ordinal))
+            throw new IOException("Không xóa được bản dữ liệu localStorage cũ sau khi di chuyển.");
+    }
+
     public static async Task<InventoryState> LoadOrSeedAsync(CoreWebView2 storageCore)
     {
         var encoded = await storageCore.ExecuteScriptAsync($"localStorage.getItem({JsonSerializer.Serialize(StorageKey)});");
