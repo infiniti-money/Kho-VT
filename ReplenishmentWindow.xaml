@@ -14,7 +14,7 @@
         <Border Background="White" BorderBrush="#E3E9F1" BorderThickness="0,0,0,1" Padding="24,18">
             <StackPanel>
                 <TextBlock Text="Đề xuất nhập kho" Foreground="#172B45" FontSize="21" FontWeight="Bold"/>
-                <TextBlock Text="Tổng hợp vật tư dưới mức tồn tối thiểu, trừ số lượng đang chờ nhập theo đề xuất. Chỉ tạo yêu cầu, chưa cộng tồn kho." Foreground="#78899E" FontSize="11" Margin="0,5,0,0" TextWrapping="Wrap"/>
+                <TextBlock Text="Phân tích lịch sử xuất 90 ngày, dự báo nhu cầu 30 ngày và trừ các yêu cầu nhập đang chờ. Chỉ tạo yêu cầu, chưa cộng tồn kho." Foreground="#78899E" FontSize="11" Margin="0,5,0,0" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
         <Border Grid.Row="1" Margin="22,18,22,12" Background="White" BorderBrush="#E3E9F1" BorderThickness="1" CornerRadius="10" Padding="16">
@@ -47,7 +47,7 @@
                     <TextBox x:Name="NoteBox" Padding="10,7" MinHeight="34"/>
                 </StackPanel>
                 <TextBlock Grid.Row="2" Grid.ColumnSpan="4" Foreground="#708198" FontSize="10.5" Margin="0,12,0,0" TextWrapping="Wrap"
-                           Text="Mức tồn tối thiểu hiện đặt theo mã vật tư và được áp dụng cho kho đang chọn. Vật tư chưa khai báo mức tối thiểu không tự đưa vào đề xuất; kiểm tra các phiếu yêu cầu nhập thủ công trước khi duyệt."/>
+                           Text="Số lượng đề xuất = max(tồn tối thiểu, nhu cầu xuất trung bình 30 ngày) − tồn hiện tại − yêu cầu nhập đang chờ. Lịch sử chỉ tính giao dịch Xuất có ngày hợp lệ trong 90 ngày và đúng kho. Mã chưa khai báo tồn tối thiểu không tự đưa vào đề xuất."/>
             </Grid>
         </Border>
         <Border Grid.Row="2" Margin="22,0,22,12" Background="White" BorderBrush="#E3E9F1" BorderThickness="1" CornerRadius="10">
@@ -65,13 +65,15 @@
                           SelectionMode="Single">
                     <DataGrid.Columns>
                         <DataGridCheckBoxColumn Header="CHỌN" Binding="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="58"/>
-                        <DataGridTextColumn Header="MÃ SKU" Binding="{Binding Sku}" Width="125" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="MÃ SKU" Binding="{Binding Sku}" Width="110" IsReadOnly="True"/>
                         <DataGridTextColumn Header="TÊN VẬT TƯ" Binding="{Binding Name}" Width="2*" IsReadOnly="True"/>
-                        <DataGridTextColumn Header="ĐVT" Binding="{Binding Unit}" Width="65" IsReadOnly="True"/>
-                        <DataGridTextColumn Header="TỒN HIỆN TẠI" Binding="{Binding CurrentText}" Width="110" IsReadOnly="True"/>
-                        <DataGridTextColumn Header="TỒN TỐI THIỂU" Binding="{Binding MinimumText}" Width="115" IsReadOnly="True"/>
-                        <DataGridTextColumn Header="ĐANG CHỜ NHẬP" Binding="{Binding PendingText}" Width="115" IsReadOnly="True"/>
-                        <DataGridTextColumn Header="SỐ LƯỢNG ĐỀ XUẤT" Binding="{Binding RequestedQuantity, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" Width="155"/>
+                        <DataGridTextColumn Header="ĐVT" Binding="{Binding Unit}" Width="55" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="TỒN" Binding="{Binding CurrentText}" Width="75" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="TỒN TỐI THIỂU" Binding="{Binding MinimumText}" Width="95" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="XUẤT 90 NGÀY" Binding="{Binding IssuedText}" Width="105" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="SỐ LẦN XUẤT" Binding="{Binding IssueCount90Days}" Width="90" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="CHỜ NHẬP" Binding="{Binding PendingText}" Width="85" IsReadOnly="True"/>
+                        <DataGridTextColumn Header="SL ĐỀ XUẤT" Binding="{Binding RequestedQuantity, Mode=TwoWay, UpdateSourceTrigger=LostFocus, ValidatesOnExceptions=True}" Width="120"/>
                     </DataGrid.Columns>
                 </DataGrid>
             </DockPanel>
@@ -79,7 +81,7 @@
         <Border Grid.Row="3" Background="White" BorderBrush="#E3E9F1" BorderThickness="0,1,0,0" Padding="22,14">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <TextBlock Text="An tạo phiếu “Chờ duyệt”, bạn sẽ duyệt riêng trước khi xử lý. Không tự cập nhật tồn." Foreground="#78899E" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                <TextBlock Text="Tạo phiếu “Chờ duyệt”; người quản lý duyệt riêng trước khi xử lý. Không tự cập nhật tồn." Foreground="#78899E" FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap"/>
                 <Button Grid.Column="1" Content="Quay lại" Click="Cancel_Click" Padding="16,9" Margin="0,0,9,0"/>
                 <Button Grid.Column="2" Content="Tạo yêu cầu nhập kho" Click="CreateRequest_Click" Padding="18,9" Background="#2463EB" Foreground="White" BorderThickness="0" FontWeight="SemiBold"/>
             </Grid>
