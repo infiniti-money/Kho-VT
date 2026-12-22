@@ -377,33 +377,8 @@ public static class WorkbookStateStore
         document.Save(target, SaveOptions.DisableFormatting);
     }
 
-    public static string ComputeFingerprint(string path)
-    {
-        using var stream = ExcelReadSnapshot.Capture(path);
-        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
-        return ComputeFingerprint(zip);
-    }
+    public static string ComputeFingerprint(string path) => WorkbookFingerprint.Compute(path);
 
-    public static string ComputeFingerprint(ZipArchive zip)
-    {
-        var stateSheet = ResolveStateSheet(zip);
-        var excluded = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "[Content_Types].xml"
-        };
-        if (stateSheet is not null) excluded.Add(stateSheet);
-        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var buffer = new byte[81920];
-        foreach (var entry in zip.Entries.Where(x => !excluded.Contains(x.FullName))
-                     .OrderBy(x => x.FullName, StringComparer.Ordinal))
-        {
-            hash.AppendData(Encoding.UTF8.GetBytes(entry.FullName));
-            hash.AppendData(new byte[] { 0 });
-            using var input = entry.Open();
-            int read;
-            while ((read = input.Read(buffer, 0, buffer.Length)) > 0) hash.AppendData(buffer, 0, read);
-            hash.AppendData(new byte[] { 0 });
-        }
-        return Convert.ToHexString(hash.GetHashAndReset());
-    }
+    public static string ComputeFingerprint(ZipArchive zip) => WorkbookFingerprint.Compute(zip);
+
 }
