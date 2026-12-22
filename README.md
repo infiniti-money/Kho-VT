@@ -8,7 +8,7 @@
 
 **Không tích hợp lịch hoặc ảnh Zalo**. Không đọc lịch giao hàng từ ảnh, không quản lý hợp đồng/kiện hàng và không tạo phiếu chờ từ lịch Zalo. Phiếu chờ nhập/xuất thông thường vẫn hoạt động độc lập và không thay đổi tồn đến khi người dùng xác nhận nghiệp vụ thực tế.
 
-Các màn hình nghiệp vụ và quyền xác nhận giao dịch vẫn thuộc về người dùng; AI không tự ghi KHO.xlsx hoặc tự xác nhận nhập/xuất. Khi nâng cấp từ dữ liệu cũ, các trường kế hoạch Zalo không còn được nạp/lưu trong dữ liệu ứng dụng; **hãy sao lưu JSON trước khi nâng cấp** nếu cần giữ thông tin lịch sử. Những phiếu chờ đã lưu vẫn tiếp tục được quản lý như phiếu kho thông thường.
+Các màn hình nghiệp vụ và quyền xác nhận giao dịch vẫn thuộc về người dùng; AI không tự xác nhận nhập/xuất. Toàn bộ dữ liệu nghiệp vụ và cấu hình HISA được lưu trong một workbook `kho.xlsx`; không còn JSON sidecar hoặc localStorage làm nơi lưu nghiệp vụ. Khi nâng cấp, dữ liệu localStorage cũ (nếu có) chỉ được đọc một lần để di chuyển vào sheet ẩn `_HISA_STATE`, xác minh đọc lại rồi mới xóa cache cũ.
 
 ## Chạy từ mã nguồn
 
@@ -52,11 +52,11 @@ Tem SKU dùng chuẩn Code 39, hiển thị xem trước và in nhiều mã theo
 
 - `MainWindow.xaml` và `MainWindow.xaml.cs`: cửa sổ Windows, điều hướng và các màn hình nghiệp vụ.
 - `ItemEditorWindow.*`, `MovementWindow.*`, `PendingMovementsWindow.*`, `MaterialRequestsWindow.*`, `MaterialRequestEditorWindow.*`, `PrintTemplateWindow.*`, `CatalogsWindow.*`, `QuickSearchWindow.*`, `NegativeStockWindow.*`, `DetailedReportsWindow.*`, `ReferenceInventoryWindow.*`: biểu mẫu vật tư, luồng phiếu, danh mục và tra cứu/báo cáo.
-- `Services/InventoryStore.cs`: lưu trạng thái vào localStorage của WebView2.
+- `Services/WorkbookStateStore.cs`: lưu toàn bộ trạng thái HISA trong sheet ẩn `_HISA_STATE` của `kho.xlsx`.\n- `Services/WorkbookPathLocator.cs`: chỉ nhớ đường dẫn workbook trong Registry Windows.\n- `Services/InventoryStore.cs`: cầu nối di chuyển một lần từ localStorage cũ; không còn ghi dữ liệu nghiệp vụ vào localStorage.
 - `Services/BarcodeService.cs`: tạo hình Code 39 cho tem.
 - `Services/ExcelInventoryService.cs`: tạo mẫu, nhập danh mục và xuất báo cáo Excel.
 - `Services/ImageDataService.cs`: nén và hiển thị ảnh vật tư.
 - `Assets/hisa_logo.png`, `Assets/hisa.ico`: logo giao diện và icon Windows.
 - `Web/charts.html`, `Web/charts.js`: hai biểu đồ Chart.js.
-- `data/initial_data.json`: dữ liệu khởi tạo được trích từ workbook nguồn.
+
 - `PHAN_TICH_KHO.md`: phân tích workbook và quy tắc nhập số dư ban đầu.
