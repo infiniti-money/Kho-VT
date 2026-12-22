@@ -119,6 +119,10 @@ public partial class MainWindow : Window
             else
             {
                 var legacy = await InventoryStore.TryLoadLegacyAsync(StorageWebView.CoreWebView2);
+                if (legacy is not null && !string.IsNullOrWhiteSpace(legacy.PrimaryExcelPath) &&
+                    File.Exists(legacy.PrimaryExcelPath) &&
+                    !Path.GetFullPath(legacy.PrimaryExcelPath).Equals(Path.GetFullPath(workbookPath), StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Dữ liệu HISA cũ đang liên kết với một file kho.xlsx khác. Hãy chọn đúng workbook cũ hoặc sao lưu trước khi chuyển dữ liệu.");
                 var created = await WorkbookStateStore.LoadOrCreateAsync(workbookPath, legacy);
                 _state = created.State;
                 _workbookHash = created.WorkbookHash;
