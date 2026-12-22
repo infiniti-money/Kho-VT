@@ -676,6 +676,39 @@ public partial class MainWindow : Window
             ShowToast("Đã xác minh kết nối Supabase. Dữ liệu Excel vẫn là nguồn hiện tại; chưa cutover.");
     }
 
+    private async void PreviewSupabaseMigration_Click(object sender, RoutedEventArgs e)
+    {
+        if (_state is null || string.IsNullOrWhiteSpace(State.PrimaryExcelPath))
+        {
+            MessageBox.Show(this, "Hãy mở và xác minh file kho.xlsx chính trước khi xem trước chuyển đổi.",
+                "Kho-VT · Supabase", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        SupabaseMigrationPreviewText.Text = "Đang đọc snapshot và kiểm tra dữ liệu…";
+        try
+        {
+            var path = State.PrimaryExcelPath;
+            var snapshot = await Task.Run(() => WorkbookStateStore.Read(path));
+            if (snapshot is null)
+                throw new InvalidDataException("Workbook chưa có snapshot HISA. Hãy nạp dữ liệu bằng ứng dụng trước.");
+            var preview = WorkbookSupabaseMigrator.Preview(path, snapshot.State);
+            var summary = $"SHA-256: {preview.Sha256}\nVật tư: {preview.Items:N0} · Số dư kho: {preview.Balances:N0}\n" +
+                $"Giao dịch: {preview.Transactions:N0} · Phiếu chờ: {preview.PendingMovements:N0} · Yêu cầu: {preview.MaterialRequests:N0}\n" +
+                $"Kích thước: {preview.ByteLength:N0} byte · Lỗi: {preview.Errors.Count:N0}";
+            SupabaseMigrationPreviewText.Text = preview.Errors.Count == 0
+                ? summary + "\nPreview hợp lệ. Chưa có dữ liệu nào được gửi lên Supabase."
+                : summary + "\n" + string.Join("\n", preview.Errors.Take(12));
+            MessageBox.Show(this, SupabaseMigrationPreviewText.Text, "Kết quả preview Supabase",
+                MessageBoxButton.OK, preview.Errors.Count == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning);
+        }
+        catch (Exception ex)
+        {
+            SupabaseMigrationPreviewText.Text = "Không thể preview: " + ex.Message;
+            MessageBox.Show(this, ex.Message, "Không thể preview dữ liệu", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
     private void NavMovement_Click(object sender, RoutedEventArgs e) => RequestRootNavigation(() => _ = OpenMovementAsync());
     private void QuickMovement_Click(object sender, RoutedEventArgs e) => RequestRootNavigation(() => _ = OpenMovementAsync());
     private void QuickReceipt_Click(object sender, RoutedEventArgs e) =>
