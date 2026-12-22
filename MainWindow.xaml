@@ -121,6 +121,9 @@
                     <Button x:Name="NavSettings" Style="{StaticResource NavButton}" Click="NavSettings_Click" ToolTip="Dữ liệu Excel và sao lưu">
                         <StackPanel Orientation="Horizontal"><TextBlock Text="⚙" Width="29" FontSize="17"/><TextBlock Text="Dữ liệu Excel và sao lưu" VerticalAlignment="Center"/></StackPanel>
                     </Button>
+                    <Button x:Name="NavBotAdmin" Style="{StaticResource NavButton}" Click="NavBotAdmin_Click" ToolTip="Quản trị AI Supervisor và Zalo Bot">
+                        <StackPanel Orientation="Horizontal"><TextBlock Text="✧" Width="29" FontSize="17"/><TextBlock Text="AI &amp; Zalo Bot" VerticalAlignment="Center"/></StackPanel>
+                    </Button>
                 </StackPanel>
                 </ScrollViewer>
 
