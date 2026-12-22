@@ -152,7 +152,26 @@ begin
       'create policy %I on public.%I for all to authenticated using (exists (select 1 from public.warehouse_memberships m where m.user_id = (select auth.uid()) and m.active and m.role in (''owner'',''manager'',''operator''))) with check (exists (select 1 from public.warehouse_memberships m where m.user_id = (select auth.uid()) and m.active and m.role in (''owner'',''manager'',''operator'')))',
       t || '_member_write', t);
   end loop;
-end $$;
+end $;
+
+-- Operators must not write stock balances or ledger rows through direct
+-- PostgREST table mutations. Their only live stock-write path is the audited
+-- atomic RPC below. Owner/manager retain controlled migration/admin access.
+drop policy if exists stock_balances_member_write on public.stock_balances;
+create policy stock_balances_admin_write on public.stock_balances
+for all to authenticated
+using (exists (select 1 from public.warehouse_memberships m
+    where m.user_id = (select auth.uid()) and m.active and m.role in ('owner','manager')))
+with check (exists (select 1 from public.warehouse_memberships m
+    where m.user_id = (select auth.uid()) and m.active and m.role in ('owner','manager')));
+
+drop policy if exists inventory_transactions_member_write on public.inventory_transactions;
+create policy inventory_transactions_admin_write on public.inventory_transactions
+for all to authenticated
+using (exists (select 1 from public.warehouse_memberships m
+    where m.user_id = (select auth.uid()) and m.active and m.role in ('owner','manager')))
+with check (exists (select 1 from public.warehouse_memberships m
+    where m.user_id = (select auth.uid()) and m.active and m.role in ('owner','manager')));
 
 revoke all on public.warehouse_memberships from anon, authenticated;
 grant select on public.warehouse_memberships to authenticated;
@@ -168,8 +187,8 @@ create or replace function public.apply_inventory_movement(
     p_balance_deltas jsonb
 ) returns jsonb
 language plpgsql
-security invoker
-set search_path = public, pg_temp
+security definer
+set search_path = pg_catalog, public, pg_temp
 as $
 declare
     v_id text;
