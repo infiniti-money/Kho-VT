@@ -187,7 +187,7 @@ begin
     from public.warehouse_memberships
     where user_id = auth.uid() and active = true;
 
-    if v_role not in ('owner', 'manager', 'operator') then
+    if coalesce(v_role, '') not in ('owner', 'manager', 'operator') then
         raise exception 'warehouse_write_permission_required' using errcode = '42501';
     end if;
 
