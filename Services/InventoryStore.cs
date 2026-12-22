@@ -15,60 +15,68 @@ public static class InventoryStore
         WriteIndented = false
     };
 
-    public static async Task<InventoryState> LoadOrSeedAsync(CoreWebView2 storageCore)
+    public static async Task<string?> GetLegacyWorkbookPathAsync(CoreWebView2 storageCore)
     {
         var encoded = await storageCore.ExecuteScriptAsync($"localStorage.getItem({JsonSerializer.Serialize(StorageKey)});");
         var json = JsonSerializer.Deserialize<string>(encoded);
-        if (!string.IsNullOrWhiteSpace(json))
-        {
-            var saved = JsonSerializer.Deserialize<InventoryState>(json, JsonOptions);
-            if (saved is not null)
-            {
-                var needsMigration = saved.AppVersion < 3;
-                if (needsMigration) MigrateCatalogs(saved);
-                Normalize(saved);
-                if (needsMigration) await SaveAsync(storageCore, saved);
-                return saved;
-            }
-        }
-
-        var seedPath = Path.Combine(AppContext.BaseDirectory, "data", "initial_data.json");
-        if (!File.Exists(seedPath))
-            throw new FileNotFoundException("Không tìm thấy dữ liệu khởi tạo KHO.xlsx.", seedPath);
-
-        var seeded = JsonSerializer.Deserialize<InventoryState>(await File.ReadAllTextAsync(seedPath), JsonOptions)
-            ?? throw new InvalidDataException("Tệp dữ liệu khởi tạo không đọc được.");
-        seeded.SelectedWarehouses = [.. seeded.Warehouses];
-        Normalize(seeded);
-        await SaveAsync(storageCore, seeded);
-        return seeded;
-    }
-
-    // Serialize writes so two fast UI operations cannot overwrite each other out of order.
-    private static readonly SemaphoreSlim SaveGate = new(1, 1);
-
-    public static async Task SaveAsync(CoreWebView2 storageCore, InventoryState state)
-    {
-        await SaveGate.WaitAsync();
+        if (string.IsNullOrWhiteSpace(json)) return null;
         try
         {
-            Normalize(state);
-            var json = JsonSerializer.Serialize(state, JsonOptions);
-            var key = JsonSerializer.Serialize(StorageKey);
-            var value = JsonSerializer.Serialize(json);
+            var legacy = JsonSerializer.Deserialize<InventoryState>(json, JsonOptions);
+            return string.IsNullOrWhiteSpace(legacy?.PrimaryExcelPath) ? null : legacy.PrimaryExcelPath;
+        }
+        catch (JsonException) { return null; }
+    }
 
-            // ExecuteScriptAsync may return "null" when JavaScript fails, without throwing
-            // a .NET exception (e.g., when the browser's storage quota is exceeded).
-            // Explicitly check that the new data was saved and can be read back.
-            var script = $"(() => {{ try {{ localStorage.setItem({key}, {value}); return localStorage.getItem({key}) === {value}; }} catch {{ return false; }} }})()";
-            var result = await storageCore.ExecuteScriptAsync(script);
-            if (!string.Equals(result, "true", StringComparison.Ordinal))
-                throw new IOException("Không ghi được dữ liệu kho vào bộ nhớ máy. Có thể bộ nhớ đã đầy. Hãy xuất bản sao lưu JSON và kiểm tra dung lượng lưu trữ.");
-        }
-        finally
+    public static async Task<InventoryState> LoadOrSeedAsync(CoreWebView2 storageCore, string workbookPath)
+    {
+        if (string.IsNullOrWhiteSpace(workbookPath) || !File.Exists(workbookPath))
+            throw new FileNotFoundException("Hãy chọn file kho.xlsx chính đang tồn tại.", workbookPath);
+        workbookPath = Path.GetFullPath(workbookPath);
+        var storedJson = WorkbookStateStore.Read(workbookPath);
+        InventoryState state;
+        if (!string.IsNullOrWhiteSpace(storedJson))
         {
-            SaveGate.Release();
+            state = JsonSerializer.Deserialize<InventoryState>(storedJson, JsonOptions)
+                ?? throw new InvalidDataException("Trạng thái HISA trong kho.xlsx không đọc được.");
         }
+        else
+        {
+            var encoded = await storageCore.ExecuteScriptAsync($"localStorage.getItem({JsonSerializer.Serialize(StorageKey)});");
+            var legacyJson = JsonSerializer.Deserialize<string>(encoded);
+            if (!string.IsNullOrWhiteSpace(legacyJson))
+                state = JsonSerializer.Deserialize<InventoryState>(legacyJson, JsonOptions)
+                    ?? throw new InvalidDataException("Dữ liệu HISA cũ không đọc được; không tự ghi đè.");
+            else
+            {
+                var seedPath = Path.Combine(AppContext.BaseDirectory, "data", "initial_data.json");
+                if (!File.Exists(seedPath))
+                    throw new FileNotFoundException("Không tìm thấy dữ liệu khởi tạo để nhập lần đầu.", seedPath);
+                state = JsonSerializer.Deserialize<InventoryState>(await File.ReadAllTextAsync(seedPath), JsonOptions)
+                    ?? throw new InvalidDataException("Tệp dữ liệu khởi tạo không đọc được.");
+            }
+            if (string.IsNullOrWhiteSpace(state.PrimaryExcelPath) ||
+                !Path.GetFullPath(state.PrimaryExcelPath).Equals(workbookPath, StringComparison.OrdinalIgnoreCase))
+            {
+                var preview = PrimaryWorkbookReconciler.Prepare(workbookPath, state);
+                PrimaryWorkbookReconciler.Apply(preview, state);
+            }
+        }
+        state.PrimaryExcelPath = workbookPath;
+        Normalize(state);
+        WorkbookStateStore.Write(workbookPath, JsonSerializer.Serialize(state, JsonOptions));
+        await storageCore.ExecuteScriptAsync($"localStorage.removeItem({JsonSerializer.Serialize(StorageKey)});");
+        return state;
+    }
+
+    public static Task SaveAsync(CoreWebView2 storageCore, InventoryState state)
+    {
+        _ = storageCore; // Kept for call-site compatibility; WebView2 is no longer a business-data store.
+        if (string.IsNullOrWhiteSpace(state.PrimaryExcelPath))
+            throw new InvalidOperationException("Chưa chọn kho.xlsx làm nguồn dữ liệu duy nhất.");
+        Normalize(state);
+        WorkbookStateStore.Write(state.PrimaryExcelPath, JsonSerializer.Serialize(state, JsonOptions));
+        return Task.CompletedTask;
     }
 
     public static InventoryState? ReadBackup(string path)
@@ -109,7 +117,7 @@ public static class InventoryStore
             .Where(value => !string.IsNullOrWhiteSpace(value)).Select(value => value.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(value => value, StringComparer.CurrentCultureIgnoreCase).ToList();
         PrintTemplateService.EnsureDefaults(state);
-        state.AppVersion = 3;
+        state.AppVersion = 4;
     }
 
     private static void MigrateCatalogs(InventoryState state)
