@@ -41,6 +41,10 @@ Các sheet Excel gốc như `Danh mục`, `Nhập Xuất`, báo cáo, tìm kiế
 
 `PrimaryWorkbookTransactionWriter` và `MaterialRequestWorkbookWriter` cùng dùng fingerprint nghiệp vụ thống nhất. Ghi phiếu nhập/xuất vào sheet `Nhập Xuất` và ghi phiếu yêu cầu vào sheet `Phiếu yêu cầu` không làm mất `_HISA_STATE`. Sau khi ghi, fingerprint mới được cập nhật để các lần lưu tiếp theo không tự coi thay đổi do chính HISA là xung đột ngoài.
 
+## Cấu hình nhạy cảm
+
+Khóa Gemini được mã hóa bằng DPAPI theo tài khoản Windows và quyền/thiết bị micro vẫn thuộc hồ sơ thiết bị. Không đưa API key hoặc quyền truy cập thiết bị vào workbook để tránh làm lộ bí mật khi chia sẻ/sao lưu `kho.xlsx`. Đây không phải dữ liệu nghiệp vụ kho.
+
 ## Sao lưu và phục hồi
 
 Sao lưu/nhập bản sao lưu dùng workbook `.xlsx` đầy đủ. Không còn xuất hoặc nhập JSON. Mỗi workbook backup mang theo cả dữ liệu gốc lẫn sheet HISA.
