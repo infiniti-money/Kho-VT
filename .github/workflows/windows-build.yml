@@ -2,9 +2,9 @@ name: Windows build
 
 on:
   push:
-    branches: [main, feat/zalo-bot-integration, feat/single-kho-xlsx-storage]
+    branches: [main, feat/zalo-bot-integration, feat/single-kho-xlsx-storage, feat/supabase-online-storage]
   pull_request:
-    branches: [main, feat/single-kho-xlsx-storage]
+    branches: [main, feat/single-kho-xlsx-storage, feat/zalo-bot-integration]
   workflow_dispatch:
 
 permissions:
