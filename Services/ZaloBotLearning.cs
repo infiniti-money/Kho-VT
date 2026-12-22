@@ -121,12 +121,19 @@ public sealed class ZaloBotLearningService
         createdBy = NormalizeContent(createdBy, 128, nameof(createdBy));
         evidenceForFingerprint = NormalizeContent(evidenceForFingerprint, 4000, nameof(evidenceForFingerprint));
 
-        // Do not turn changing workbook/report facts or raw conversations into
-        // long-lived knowledge. Such facts must be queried live from kho.xlsx.
-        if (source is ZaloKnowledgeSource.Excel or ZaloKnowledgeSource.Report)
-            throw new InvalidOperationException("Excel và báo cáo chỉ là nguồn tra cứu trực tiếp; không sao chép số liệu nghiệp vụ vào bộ nhớ chatbot.");
+        if (source == ZaloKnowledgeSource.Conversation)
+        {
+            question = SanitizeConversationText(question);
+            answer = SanitizeConversationText(answer);
+        }
 
-        var sensitivity = source == ZaloKnowledgeSource.Procedure ||
+        // Excel and reports may teach stable structure/interpretation only.
+        // Numeric balances, quantities, prices and dated facts stay live in kho.xlsx.
+        if (source is ZaloKnowledgeSource.Excel or ZaloKnowledgeSource.Report &&
+            Regex.IsMatch(question + " " + answer, @"\\d|[₫$€]|%", RegexOptions.CultureInvariant))
+            throw new InvalidOperationException("Không được lưu số dư, số lượng, giá trị hoặc số liệu báo cáo vào bộ nhớ chatbot; hãy truy vấn trực tiếp kho.xlsx.");
+
+        var sensitivity = source is ZaloKnowledgeSource.Procedure or ZaloKnowledgeSource.Excel ||
             SensitivePattern.IsMatch(question) || SensitivePattern.IsMatch(answer)
                 ? ZaloKnowledgeSensitivity.BusinessCritical
                 : ZaloKnowledgeSensitivity.General;
@@ -193,6 +200,14 @@ public sealed class ZaloBotLearningService
             value.Any(char.IsControl) && value.Any(c => char.IsControl(c) && c is not '\r' and not '\n' and not '\t'))
             throw new ArgumentException("Nội dung kiến thức trống, quá dài hoặc chứa ký tự điều khiển.", parameter);
         return value.Trim();
+    }
+
+    private static string SanitizeConversationText(string value)
+    {
+        value = Regex.Replace(value, @"[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", "[email]", RegexOptions.IgnoreCase);
+        value = Regex.Replace(value, @"(?<!\\d)(?:\\+?84|0)\\d{8,10}(?!\\d)", "[phone]");
+        value = Regex.Replace(value, @"(?i)(token|api[_ -]?key|mật khẩu|mat khau)\\s*[:=]\\s*\\S+", "$1=[redacted]");
+        return value;
     }
 
     private static bool SameQuestion(string left, string right) =>
