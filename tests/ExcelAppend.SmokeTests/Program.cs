@@ -657,7 +657,7 @@ try
         Status = "Chờ xử lý", Date = new DateOnly(2026, 11, 2),
         Lines = [new() { Sku = "VT0001", ItemName = "Vật tư thử", Unit = "Cái", Quantity = 3 }]
     };
-    var sourceHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file)));
+    var sourceHash = WorkbookFingerprint.Compute(file);
     var firstRequest = MaterialRequestWorkbookWriter.Upsert(file, [request], sourceHash);
     Check(File.Exists(firstRequest.BackupPath), "request worksheet creates original workbook backup");
     Check(!firstRequest.WorkbookHash.Equals(sourceHash, StringComparison.OrdinalIgnoreCase),
