@@ -99,4 +99,5 @@ Assert(!safeConversation.Answer.Contains("admin@example.com") &&
 
 File.Delete(knowledgePath);
 Directory.Delete(Path.GetDirectoryName(knowledgePath)!, recursive: true);
+await ZaloAiSupervisorSmokeTests.RunAsync(policy);
 Console.WriteLine("PASS: Zalo access policy, DPAPI stores, mode-B learning, approval gate and workbook-data isolation.");
