@@ -12,10 +12,13 @@ Supabase PostgreSQL sẽ là nguồn dữ liệu nghiệp vụ duy nhất sau kh
 - Migration SQL bên cạnh chỉ là bản thiết kế có kiểm soát trong Git, chưa được triển khai lên Supabase.
 
 ## Mã nguồn đã bổ sung trên nhánh
-- `Services/SupabaseWarehouseClient.cs`: đăng nhập Supabase Auth bằng email/mật khẩu, tự refresh access token trong phiên, gọi PostgREST/RPC, phân trang read-back. Chỉ nhận publishable/anon key; từ chối service_role/secret key.
+- `Services/SupabaseWarehouseClient.cs`: đăng nhập Supabase Auth bằng email/mật khẩu, lấy user ID, xác minh membership, tự refresh access token trong phiên, gọi PostgREST/RPC, phân trang read-back ổn định. Chỉ nhận publishable/anon key; từ chối service_role/secret key.
+- `Services/SupabaseConnectionSettingsStore.cs`: mã hóa project URL và publishable key bằng Windows DPAPI CurrentUser; không lưu mật khẩu hoặc access/refresh token.
+- `Services/SupabaseConnectionService.cs`, `SupabaseConnectionWindow.xaml(.cs)`: kiểm tra Auth và membership active trước khi lưu cấu hình.
+- `SupabaseMigrationWindow.xaml(.cs)`: xác minh owner/manager, preview lại workbook, yêu cầu xác nhận tường minh trước import; hiển thị kết quả read-back. Không tự cutover.
 - `Services/WorkbookSupabaseMigrator.cs`: backup workbook byte-for-byte, SHA-256, preview không ghi, kiểm tra ID/SKU trùng, import upsert theo batch 100 dòng, xác minh lại tập ID/khóa tồn kho chính xác và ghi migration audit.
 - Migration SQL bổ sung RPC `apply_inventory_movement`: ghi transaction và cập nhật nhiều số dư trong cùng transaction PostgreSQL; transaction ID là idempotency key; kiểm tra membership/role ở phía database.
-- Các lớp trên là nền dịch vụ và công cụ di chuyển; **chưa được nối vào luồng khởi động, màn hình đăng nhập, các màn hình nghiệp vụ WPF hoặc Zalo Bot**. Ứng dụng hiện vẫn dùng `WorkbookStateStore`/Excel làm nguồn hoạt động. Không coi đây là chuyển đổi hoàn tất.
+- Đã có màn hình thiết lập kết nối và luồng preview/import thủ công trong Cài đặt. **Chưa nối các màn hình nghiệp vụ WPF và Zalo Bot vào PostgreSQL**. Ứng dụng vẫn dùng `WorkbookStateStore`/Excel làm nguồn hoạt động. Không coi đây là chuyển đổi hoàn tất.
 
 ## Mô hình dữ liệu đích
 - `inventory_items`: danh mục vật tư và metadata ổn định.
@@ -52,7 +55,8 @@ Supabase PostgreSQL sẽ là nguồn dữ liệu nghiệp vụ duy nhất sau kh
 - [x] Xây dựng nền importer: backup byte-for-byte, SHA-256, preview, batch upsert và read-back key verification.
 - [ ] Hoàn thiện importer/exporter theo workbook thực tế, phân trang/giới hạn dữ liệu lớn, ảnh và mọi trường legacy chưa được ánh xạ.
 - [ ] Backup và SHA-256 được lưu ngoài workbook.
-- [ ] Preview migration không ghi dữ liệu.
+- [x] Preview migration không ghi dữ liệu; có giao diện trong Cài đặt.
+- [x] Cấu hình project URL/publishable key được mã hóa DPAPI theo Windows user; Auth password không được lưu.
 - [ ] Import thử vào môi trường được cấp phép; idempotent và có thể chạy lại.
 - [ ] Read-back reconciliation đạt 100% cho counts/IDs/số dư/phiếu/lịch sử.
 - [ ] Nối WPF vào Auth + repository; chuyển toàn bộ màn hình nghiệp vụ sang PostgreSQL qua business API có optimistic concurrency và transaction.
@@ -77,8 +81,8 @@ Supabase PostgreSQL sẽ là nguồn dữ liệu nghiệp vụ duy nhất sau kh
 6. Đối chiếu số dư theo từng SKU/kho và ledger độc lập trước cutover. Importer hiện không tự tính lại tồn từ lịch sử legacy và không tự cutover.
 
 ### Giới hạn kỹ thuật cần nghiệm thu
-- Hiện chưa có màn hình nhập cấu hình Supabase/Auth và chưa lưu refresh token qua lần khởi động; phiên đăng nhập cần tạo lại khi mở app.
-- Importer upsert vào bảng đích; trước lần import đầu phải bảo đảm project đúng, bảng trống hoặc đã có cùng dataset. Không dùng để đồng bộ song song một database đang có nghiệp vụ.
+- Màn hình thiết lập kết nối đã có; chỉ lưu URL/key bằng DPAPI. Người dùng cần đăng nhập lại mỗi lần mở cửa sổ migration; không lưu refresh token.
+- Importer từ chối database có dữ liệu nếu không có migration run cùng fingerprint; có thể tiếp tục batch dở dang bằng fingerprint đã ghi nhận. Không dùng để đồng bộ song song một database đang có nghiệp vụ.
 - Bản import hiện bảo toàn các trường model hiện có; dữ liệu workbook ngoài model HISA và các trường Excel chưa được parser đưa vào model vẫn cần kiểm kê riêng.
 - Chưa có export/restore toàn bộ PostgreSQL, chưa có test live RLS đa tài khoản và chưa có kiểm thử tích hợp với workbook thật.
 - RPC `apply_inventory_movement` là đường ghi tồn kho runtime; các màn hình và bot chưa gọi RPC này. Không được mở quyền ghi trực tiếp cho client trước khi hoàn tất tích hợp.
