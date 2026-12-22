@@ -6,7 +6,7 @@
 - Khi Microsoft Excel đang mở hoặc có file khóa `~$kho.xlsx`, HISA không ghi.
 - Mỗi giao dịch lấy khóa độc quyền, kiểm tra fingerprint SHA-256 của các thành phần nghiệp vụ, ghi bản tạm và xác minh đọc lại.
 - Chỉ sau khi xác minh mới thay thế nguyên tử bằng `File.Replace`; giữ tối đa 10 bản `.bak` gần nhất.
-- Fingerprint loại trừ sheet `_HISA_STATE` và metadata OOXML bắt buộc thay đổi để cập nhật sheet ẩn; mọi sheet nghiệp vụ và tài nguyên còn lại được bảo vệ.
+- Fingerprint bỏ sheet `_HISA_STATE`, loại relationship/content-type riêng của sheet này và chuẩn hóa `calcPr` do Excel recalculation; các metadata workbook khác, mọi sheet nghiệp vụ và tài nguyên còn lại được bảo vệ.
 - Nếu workbook thay đổi ngoài HISA kể từ lần đọc gần nhất, ghi bị từ chối. Người dùng phải đồng bộ/đối chiếu lại.
 
 ## Phạm vi bảo toàn
