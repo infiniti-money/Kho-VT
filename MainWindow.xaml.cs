@@ -669,6 +669,13 @@ public partial class MainWindow : Window
     private void NavLabels_Click(object sender, RoutedEventArgs e) =>
         RequestRootNavigation(() => NavigateTo("inventory"));
     private void NavSettings_Click(object sender, RoutedEventArgs e) => RequestRootNavigation(() => NavigateTo("settings"));
+    private void ConfigureSupabase_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SupabaseConnectionWindow { Owner = this };
+        if (dialog.ShowDialog() == true)
+            ShowToast("Đã xác minh kết nối Supabase. Dữ liệu Excel vẫn là nguồn hiện tại; chưa cutover.");
+    }
+
     private void NavMovement_Click(object sender, RoutedEventArgs e) => RequestRootNavigation(() => _ = OpenMovementAsync());
     private void QuickMovement_Click(object sender, RoutedEventArgs e) => RequestRootNavigation(() => _ = OpenMovementAsync());
     private void QuickReceipt_Click(object sender, RoutedEventArgs e) =>
