@@ -120,8 +120,9 @@ public static class WorkbookStateStore
                     }
                 }
 
-                // Verify the staged workbook is readable and all original non-state
-                // parts are byte-identical before atomically replacing the source.
+                // Verify the staged state and byte-preservation of every original
+                // business/resource part outside the HISA state and OOXML indexes.
+                using (var originalCheck = ZipFile.OpenRead(path))
                 using (var verify = ZipFile.OpenRead(staged))
                 {
                     var saved = ResolveStateSheet(verify)
@@ -129,7 +130,21 @@ public static class WorkbookStateStore
                     var savedJson = ReadStateJson(LoadXml(verify, saved));
                     if (!string.Equals(savedJson, json, StringComparison.Ordinal))
                         throw new InvalidDataException("Kiểm tra đọc lại dữ liệu HISA không khớp.");
-
+                    var mutable = new HashSet<string>(StringComparer.Ordinal)
+                    {
+                        "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "[Content_Types].xml"
+                    };
+                    var originalStatePart = ResolveStateSheet(originalCheck);
+                    if (originalStatePart is not null) mutable.Add(originalStatePart);
+                    foreach (var entry in originalCheck.Entries.Where(x => !mutable.Contains(x.FullName)))
+                    {
+                        var counterpart = verify.GetEntry(entry.FullName)
+                            ?? throw new InvalidDataException("Workbook tạm thiếu thành phần " + entry.FullName);
+                        using var before = entry.Open();
+                        using var after = counterpart.Open();
+                        if (!SHA256.HashData(before).SequenceEqual(SHA256.HashData(after)))
+                            throw new InvalidDataException("Workbook tạm đã thay đổi thành phần ngoài phạm vi: " + entry.FullName);
+                    }
                 }
 
                 using (var finalSource = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
