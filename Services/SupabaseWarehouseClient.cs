@@ -90,7 +90,7 @@ public sealed class SupabaseWarehouseClient : IDisposable
         return JsonNode.Parse(body) as JsonArray ?? [];
     }
 
-    public async Task<JsonArray> SelectAllAsync(string table, string columns, int pageSize = 1000,
+    public async Task<JsonArray> SelectAllAsync(string table, string columns, string orderBy, int pageSize = 1000,
         CancellationToken cancellationToken = default)
     {
         if (pageSize is < 1 or > 5000) throw new ArgumentOutOfRangeException(nameof(pageSize));
@@ -99,7 +99,8 @@ public sealed class SupabaseWarehouseClient : IDisposable
         {
             await EnsureSessionAsync(cancellationToken);
             using var request = CreateRequest(HttpMethod.Get,
-                "/rest/v1/" + SafeTable(table) + "?select=" + Uri.EscapeDataString(columns));
+                "/rest/v1/" + SafeTable(table) + "?select=" + Uri.EscapeDataString(columns) +
+                "&order=" + Uri.EscapeDataString(orderBy));
             request.Headers.Range = new RangeHeaderValue(offset, offset + pageSize - 1);
             using var response = await _http.SendAsync(request, cancellationToken);
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
