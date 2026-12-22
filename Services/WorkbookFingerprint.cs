@@ -19,9 +19,16 @@ public static class WorkbookFingerprint
 
     public static string Compute(string path)
     {
-        using var snapshot = ExcelReadSnapshot.Capture(path);
-        using var zip = new ZipArchive(snapshot, ZipArchiveMode.Read);
-        return Compute(zip);
+        if (Path.GetExtension(path).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            using var snapshot = ExcelReadSnapshot.Capture(path);
+            using var zip = new ZipArchive(snapshot, ZipArchiveMode.Read);
+            return Compute(zip);
+        }
+        // Staged temporary packages use a .tmp suffix but are valid ZIP/OOXML.
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var stagedZip = new ZipArchive(stream, ZipArchiveMode.Read);
+        return Compute(stagedZip);
     }
 
     public static string Compute(ZipArchive zip)
