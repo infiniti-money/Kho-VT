@@ -160,4 +160,113 @@ grant select, insert, update, delete on public.inventory_items, public.stock_bal
   public.inventory_transactions, public.pending_movements, public.material_requests,
   public.warehouse_settings, public.warehouse_migration_runs to authenticated;
 
+
+-- Runtime posting is atomic and idempotent. Historical imports intentionally
+-- continue to use upsert; live stock changes must use this RPC.
+create or replace function public.apply_inventory_movement(
+    p_transaction jsonb,
+    p_balance_deltas jsonb
+) returns jsonb
+language plpgsql
+security invoker
+set search_path = public, pg_temp
+as $
+declare
+    v_id text;
+    v_delta jsonb;
+    v_item_id text;
+    v_warehouse text;
+    v_quantity numeric;
+    v_role text;
+begin
+    if auth.uid() is null then
+        raise exception 'authentication_required' using errcode = '42501';
+    end if;
+
+    select role into v_role
+    from public.warehouse_memberships
+    where user_id = auth.uid() and active = true;
+
+    if v_role not in ('owner', 'manager', 'operator') then
+        raise exception 'warehouse_write_permission_required' using errcode = '42501';
+    end if;
+
+    v_id := nullif(p_transaction->>'id', '');
+    if v_id is null then
+        raise exception 'transaction_id_required' using errcode = '22023';
+    end if;
+    if jsonb_typeof(p_balance_deltas) <> 'array' then
+        raise exception 'balance_deltas_must_be_array' using errcode = '22023';
+    end if;
+
+    -- The transaction primary key is the idempotency key. A retry after a
+    -- network timeout returns duplicate=true and never applies stock twice.
+    insert into public.inventory_transactions (
+        id, doc_no, reference_no, transaction_date, transaction_type,
+        sku, item_name, category, unit, quantity, warehouse,
+        from_warehouse, to_warehouse, partner, operator, note,
+        source_alert, source_before, source_after, source_row,
+        legacy, affects_stock, quality_flag, extra
+    ) values (
+        v_id, coalesce(p_transaction->>'doc_no',''),
+        coalesce(p_transaction->>'reference_no',''),
+        nullif(p_transaction->>'transaction_date','')::date,
+        coalesce(p_transaction->>'transaction_type',''),
+        coalesce(p_transaction->>'sku',''),
+        coalesce(p_transaction->>'item_name',''),
+        coalesce(p_transaction->>'category',''),
+        coalesce(p_transaction->>'unit',''),
+        nullif(p_transaction->>'quantity','')::double precision,
+        coalesce(p_transaction->>'warehouse',''),
+        p_transaction->>'from_warehouse', p_transaction->>'to_warehouse',
+        coalesce(p_transaction->>'partner',''), coalesce(p_transaction->>'operator',''),
+        coalesce(p_transaction->>'note',''), coalesce(p_transaction->>'source_alert',''),
+        nullif(p_transaction->>'source_before','')::double precision,
+        nullif(p_transaction->>'source_after','')::double precision,
+        nullif(p_transaction->>'source_row','')::integer,
+        coalesce((p_transaction->>'legacy')::boolean,false),
+        coalesce((p_transaction->>'affects_stock')::boolean,true),
+        p_transaction->>'quality_flag',
+        coalesce(p_transaction->'extra','{}'::jsonb)
+    ) on conflict (id) do nothing;
+
+    if not found then
+        return jsonb_build_object('ok', true, 'duplicate', true, 'transaction_id', v_id);
+    end if;
+
+    for v_delta in select value from jsonb_array_elements(p_balance_deltas)
+    loop
+        v_item_id := nullif(v_delta->>'item_id','');
+        v_warehouse := nullif(v_delta->>'warehouse','');
+        begin
+            v_quantity := (v_delta->>'delta')::numeric;
+        exception when others then
+            raise exception 'invalid_balance_delta' using errcode = '22023';
+        end;
+        if v_item_id is null or v_warehouse is null or v_quantity is null
+           or v_quantity = 'NaN'::numeric or abs(v_quantity) = 'Infinity'::numeric then
+            raise exception 'invalid_balance_delta' using errcode = '22023';
+        end if;
+        if not exists (select 1 from public.inventory_items i where i.id = v_item_id) then
+            raise exception 'inventory_item_not_found: %', v_item_id using errcode = '23503';
+        end if;
+
+        insert into public.stock_balances(item_id, warehouse, quantity, updated_at)
+        values (v_item_id, v_warehouse, v_quantity::double precision, now())
+        on conflict (item_id, warehouse) do update
+          set quantity = public.stock_balances.quantity + excluded.quantity,
+              updated_at = now();
+    end loop;
+
+    return jsonb_build_object('ok', true, 'duplicate', false, 'transaction_id', v_id);
+end;
+$;
+
+revoke all on function public.apply_inventory_movement(jsonb, jsonb) from public, anon;
+grant execute on function public.apply_inventory_movement(jsonb, jsonb) to authenticated;
+
+-- Do not expose membership administration to ordinary clients. The first
+-- owner must be provisioned by a trusted project owner in the Supabase SQL
+-- editor after verifying the target project and Auth user UUID.
+
 commit;
