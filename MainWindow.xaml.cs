@@ -676,6 +676,18 @@ public partial class MainWindow : Window
             ShowToast("Đã xác minh kết nối Supabase. Dữ liệu Excel vẫn là nguồn hiện tại; chưa cutover.");
     }
 
+    private void ImportSupabaseMigration_Click(object sender, RoutedEventArgs e)
+    {
+        if (_state is null || string.IsNullOrWhiteSpace(State.PrimaryExcelPath))
+        {
+            MessageBox.Show(this, "Hãy mở và xác minh file kho.xlsx chính trước khi import.",
+                "Kho-VT · Supabase", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var dialog = new SupabaseMigrationWindow(State.PrimaryExcelPath, State) { Owner = this };
+        dialog.ShowDialog();
+    }
+
     private async void PreviewSupabaseMigration_Click(object sender, RoutedEventArgs e)
     {
         if (_state is null || string.IsNullOrWhiteSpace(State.PrimaryExcelPath))
