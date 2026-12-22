@@ -48,6 +48,11 @@ public static class ZaloAiSupervisorSmokeTests
             !sensitive.TransactionActionAllowed && provider.Calls == 0,
             "Sensitive transaction intents must never be delegated to an AI provider or executed.");
 
+        var receiveIntent = await supervisor.AskAsync("Hãy nhập hàng vào kho giúp tôi", "user-read", policy);
+        Assert(receiveIntent.Mode == ZaloAiAnswerMode.SafeRefusal &&
+            !receiveIntent.TransactionActionAllowed && provider.Calls == 0,
+            "Natural-language receive-stock intents must be blocked before provider invocation.");
+
         knowledge.Answer = "Quy trình đã duyệt: người có quyền mở ứng dụng và xác nhận.";
         var fromKnowledge = await supervisor.AskAsync("Quy trình duyệt phiếu như thế nào?", "user-read", policy);
         Assert(fromKnowledge.Mode == ZaloAiAnswerMode.KnowledgeOnly &&
