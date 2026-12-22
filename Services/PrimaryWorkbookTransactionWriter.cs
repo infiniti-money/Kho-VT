@@ -99,7 +99,7 @@ public static class PrimaryWorkbookTransactionWriter
                 originalHash = SHA256.HashData(source);
                 source.Position = 0;
                 using var originalZip = new ZipArchive(source, ZipArchiveMode.Read, leaveOpen: true);
-                var sourceFingerprint = WorkbookStateStore.ComputeFingerprint(originalZip);
+                var sourceFingerprint = WorkbookFingerprint.Compute(originalZip);
                 if (expectedWorkbookHash is not null &&
                     !sourceFingerprint.Equals(expectedWorkbookHash, StringComparison.OrdinalIgnoreCase))
                     throw new IOException("KHO.xlsx đã được thay đổi ngoài HISA từ lần đồng bộ/ghi gần nhất. " +
@@ -281,7 +281,7 @@ public static class PrimaryWorkbookTransactionWriter
                 }
                 // The exact staged bytes become the next optimistic-concurrency
                 // fingerprint. A later manual Excel save must invalidate it.
-                stagedHash = WorkbookStateStore.ComputeFingerprint(temp);
+                stagedHash = WorkbookFingerprint.Compute(temp);
             }
 
             // Fail closed if Excel reopened or source changed between staging and commit.
