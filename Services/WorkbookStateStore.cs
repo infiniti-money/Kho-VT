@@ -128,11 +128,12 @@ public static class WorkbookStateStore
                     var savedJson = ReadStateJson(LoadXml(verify, saved));
                     if (!string.Equals(savedJson, json, StringComparison.Ordinal))
                         throw new InvalidDataException("Kiểm tra đọc lại dữ liệu HISA không khớp.");
-                    using var finalSource = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
-                    if (!SHA256.HashData(finalSource).SequenceEqual(originalHash))
-                        throw new IOException("kho.xlsx bị thay đổi trong khi chuẩn bị ghi. Đã hủy để tránh mất dữ liệu.");
+
                 }
 
+                using (var finalSource = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+                    if (!SHA256.HashData(finalSource).SequenceEqual(originalHash))
+                        throw new IOException("kho.xlsx bị thay đổi trong khi chuẩn bị ghi. Đã hủy để tránh mất dữ liệu.");
                 File.Replace(staged, path, backup, ignoreMetadataErrors: false);
                 return ComputeFingerprint(path);
             }
