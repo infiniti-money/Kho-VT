@@ -19,6 +19,7 @@ public partial class MainWindow : Window
     private sealed record EmbeddedPageEntry(Window Source, FrameworkElement Content, string Title, string Subtitle);
 
     private InventoryState? _state;
+    private string _workbookHash = "";
     private DetailedReportsWindow? _detailedReportPage;
     private CoreWebView2Environment? _webViewEnvironment;
     private string _currentPage = "dashboard";
@@ -92,7 +93,41 @@ public partial class MainWindow : Window
             await NavigateAndWaitAsync(ChartsWebView, "https://hisa.local/Web/charts.html");
             ChartsWebView.CoreWebView2.WebMessageReceived += ChartsWebMessageReceived;
 
-            _state = await InventoryStore.LoadOrSeedAsync(StorageWebView.CoreWebView2);
+            var workbookPath = WorkbookPathLocator.GetLastPath();
+            if (string.IsNullOrWhiteSpace(workbookPath))
+            {
+                var picker = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "Chọn file kho.xlsx duy nhất để đọc và ghi dữ liệu",
+                    Filter = "Workbook kho (*.xlsx)|*.xlsx",
+                    FileName = "kho.xlsx",
+                    CheckFileExists = true,
+                    Multiselect = false
+                };
+                if (picker.ShowDialog(this) != true)
+                    throw new OperationCanceledException("Cần chọn kho.xlsx để mở phần mềm.");
+                workbookPath = picker.FileName;
+                WorkbookPathLocator.Remember(workbookPath);
+            }
+
+            var embedded = await Task.Run(() => WorkbookStateStore.Read(workbookPath));
+            if (embedded is not null)
+            {
+                _state = embedded.State;
+                _workbookHash = embedded.WorkbookHash;
+            }
+            else
+            {
+                var legacy = await InventoryStore.TryLoadLegacyAsync(StorageWebView.CoreWebView2);
+                var created = await WorkbookStateStore.LoadOrCreateAsync(workbookPath, legacy);
+                _state = created.State;
+                _workbookHash = created.WorkbookHash;
+            }
+
+            State.PrimaryExcelPath = Path.GetFullPath(workbookPath);
+            State.SourceFile = Path.GetFileName(workbookPath);
+            await InventoryStore.ClearLegacyAsync(StorageWebView.CoreWebView2);
+            _workbookHash = await WorkbookStateStore.SaveAsync(workbookPath, State, _workbookHash);
             LoadMicrophonePreferences();
             InitializeFilters();
             RenderAll();
@@ -418,15 +453,15 @@ public partial class MainWindow : Window
 
     private async Task<bool> PersistAsync(bool notify = true)
     {
-        if (_state is null || StorageWebView.CoreWebView2 is null) return false;
+        if (_state is null || string.IsNullOrWhiteSpace(State.PrimaryExcelPath)) return false;
         try
         {
-            await InventoryStore.SaveAsync(StorageWebView.CoreWebView2, State);
+            _workbookHash = await WorkbookStateStore.SaveAsync(State.PrimaryExcelPath, State, _workbookHash);
             RefreshDashboard(); RefreshInventory(); RefreshAudit(); RefreshLabels(); RefreshSettings();
-            if (notify) ShowToast("Đã lưu thay đổi vào thiết bị này.");
+            if (notify) ShowToast("Đã lưu thay đổi trực tiếp vào kho.xlsx.");
             return true;
         }
-        catch (Exception ex) { ShowToast("Không thể lưu: " + ex.Message); return false; }
+        catch (Exception ex) { ShowToast("Không thể lưu vào kho.xlsx: " + ex.Message); return false; }
     }
 
     private bool CanOpenAnotherPage()
@@ -748,6 +783,7 @@ public partial class MainWindow : Window
             var result = await Task.Run(() => MaterialRequestWorkbookWriter.Upsert(
                 State.PrimaryExcelPath, State.MaterialRequests.ToArray(), State.PrimarySyncFingerprint));
             State.PrimarySyncFingerprint = result.WorkbookHash;
+            _workbookHash = result.WorkbookHash;
             State.PrimaryExcelSyncedWriteUtc = File.GetLastWriteTimeUtc(State.PrimaryExcelPath);
             if (!await PersistAsync(false))
                 ShowToast("Excel đã ghi phiếu yêu cầu nhưng HISA chưa lưu cache. Đừng lập phiếu trùng; hãy đối chiếu bản sao lưu.");
@@ -889,6 +925,7 @@ public partial class MainWindow : Window
             backup = Path.Combine(folder, "BeforeExcelSync-" + DateTime.Now.ToString("yyyyMMdd-HHmmssfff") + ".json");
             await File.WriteAllTextAsync(backup, InventoryStore.SerializeBackup(State));
             PrimaryWorkbookReconciler.Apply(proposal, State);
+            _workbookHash = WorkbookStateStore.ComputeFingerprint(State.PrimaryExcelPath);
             if (!await PersistAsync(false))
                 throw new IOException("Không lưu được dữ liệu mới trên máy; giữ bản sao lưu tại " + backup);
             persisted = true;
