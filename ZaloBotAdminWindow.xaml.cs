@@ -149,6 +149,38 @@ public partial class ZaloBotAdminWindow : Window
         catch (Exception ex) { FooterStatus.Text = "Không thể đọc Knowledge Hub: " + ex.Message; }
     }
 
+    private void ProposeKnowledge_Click(object sender, RoutedEventArgs e)
+    {
+        var actor = TrainerIdBox.Text.Trim();
+        var question = KnowledgeQuestionBox.Text.Trim();
+        var answer = KnowledgeAnswerBox.Text.Trim();
+        var evidence = KnowledgeEvidenceBox.Text.Trim();
+        if (KnowledgeSourceBox.SelectedItem is not ComboBoxItem selected ||
+            !Enum.TryParse<ZaloKnowledgeSource>(selected.Tag?.ToString(), out var source))
+        {
+            FooterStatus.Text = "Chọn nguồn kiến thức hợp lệ.";
+            return;
+        }
+
+        try
+        {
+            var policy = new ZaloBotAccessPolicy(_grants);
+            var candidate = _learning.Propose(source, question, answer, evidence, policy, actor);
+            FooterStatus.Text = candidate.Sensitivity == ZaloKnowledgeSensitivity.BusinessCritical
+                ? "Đã tạo đề xuất nghiệp vụ nhạy cảm; đang chờ ApproveKnowledge."
+                : "Đã tạo kiến thức phổ thông theo chế độ tự chủ có kiểm soát.";
+            KnowledgeQuestionBox.Clear();
+            KnowledgeAnswerBox.Clear();
+            KnowledgeEvidenceBox.Clear();
+            RefreshKnowledge();
+        }
+        catch (UnauthorizedAccessException)
+        {
+            FooterStatus.Text = "Từ chối: người đề xuất chưa có quyền TrainKnowledge.";
+        }
+        catch (Exception ex) { FooterStatus.Text = "Không thể tạo đề xuất: " + ex.Message; }
+    }
+
     private void ApproveKnowledge_Click(object sender, RoutedEventArgs e) => ReviewKnowledge(approve: true);
     private void RejectKnowledge_Click(object sender, RoutedEventArgs e) => ReviewKnowledge(approve: false);
 
