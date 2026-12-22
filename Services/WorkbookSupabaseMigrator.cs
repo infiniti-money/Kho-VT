@@ -54,6 +54,16 @@ public sealed class WorkbookSupabaseMigrator
         var path = Path.GetFullPath(workbookPath);
         if (!File.Exists(path)) throw new FileNotFoundException("Không tìm thấy workbook nguồn.", path);
         var errors = new List<string>();
+        var persisted = WorkbookStateStore.Read(path);
+        if (persisted is null)
+            errors.Add("Workbook chưa có snapshot HISA đã lưu.");
+        else
+        {
+            var persistedJson = JsonSerializer.Serialize(persisted.State);
+            var suppliedJson = JsonSerializer.Serialize(state);
+            if (!string.Equals(persistedJson, suppliedJson, StringComparison.Ordinal))
+                errors.Add("Dữ liệu trong bộ nhớ chưa khớp snapshot đã lưu trên workbook. Hãy lưu/đồng bộ trước khi preview.");
+        }
         var duplicateIds = state.Products.GroupBy(x => x.Id, StringComparer.Ordinal).Where(x => x.Count() > 1);
         errors.AddRange(duplicateIds.Select(x => $"Trùng ID vật tư: {x.Key}"));
         var duplicateSkus = state.Products.GroupBy(x => x.Sku.Trim(), StringComparer.OrdinalIgnoreCase).Where(x => x.Count() > 1);
