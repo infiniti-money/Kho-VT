@@ -361,7 +361,7 @@ public static class WorkbookStateStore
         return ComputeFingerprint(zip);
     }
 
-    private static string ComputeFingerprint(ZipArchive zip)
+    public static string ComputeFingerprint(ZipArchive zip)
     {
         var stateSheet = ResolveStateSheet(zip);
         var excluded = new HashSet<string>(StringComparer.Ordinal)
