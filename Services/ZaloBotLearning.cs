@@ -41,7 +41,8 @@ public sealed class ZaloBotKnowledgeStore
 {
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("HISA-KhoVT-ZaloKnowledge-v1");
     private readonly string _path;
-    private readonly object _gate = new();
+    private static readonly object GlobalGate = new();
+    private readonly object _gate = GlobalGate;
 
     public ZaloBotKnowledgeStore(string? path = null)
     {
@@ -115,14 +116,14 @@ public sealed class ZaloBotLearningService
     public ZaloBotLearningService(ZaloBotKnowledgeStore store) => _store = store;
 
     public ZaloKnowledgeCandidate Propose(
-        ZaloKnowledgeSource source, string question, string answer, string createdBy,
+        ZaloKnowledgeSource source, string question, string answer,
         string evidenceForFingerprint, ZaloBotAccessPolicy accessPolicy, string actorId)
     {
         if (!accessPolicy.IsAllowed(actorId, ZaloKhoPermission.TrainKnowledge))
             throw new UnauthorizedAccessException("Cần quyền TrainKnowledge để đề xuất kiến thức.");
         question = NormalizeContent(question, 500, nameof(question));
         answer = NormalizeContent(answer, 2000, nameof(answer));
-        createdBy = NormalizeContent(createdBy, 128, nameof(createdBy));
+        var createdBy = accessPolicy.DisplayNameFor(actorId);
         evidenceForFingerprint = NormalizeContent(evidenceForFingerprint, 4000, nameof(evidenceForFingerprint));
 
         if (source == ZaloKnowledgeSource.Conversation)
@@ -168,12 +169,11 @@ public sealed class ZaloBotLearningService
         return candidate;
     }
 
-    public bool Review(string candidateId, bool approve, string reviewer,
-        string reviewerId, ZaloBotAccessPolicy accessPolicy)
+    public bool Review(string candidateId, bool approve, string reviewerId, ZaloBotAccessPolicy accessPolicy)
     {
         if (!accessPolicy.IsAllowed(reviewerId, ZaloKhoPermission.ApproveKnowledge))
             throw new UnauthorizedAccessException("Cần quyền ApproveKnowledge để duyệt kiến thức nghiệp vụ.");
-        reviewer = NormalizeContent(reviewer, 128, nameof(reviewer));
+        var reviewer = accessPolicy.DisplayNameFor(reviewerId);
         var current = _store.Load();
         var candidate = current.Pending.FirstOrDefault(x => x.Id == candidateId);
         if (candidate is null) return false;
