@@ -81,12 +81,12 @@ public static class WorkbookStateStore
                 using (var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
                 {
                     originalHash = SHA256.HashData(source);
-                    var hash = Convert.ToHexString(originalHash);
-                    if (expectedWorkbookHash is not null &&
-                        !hash.Equals(expectedWorkbookHash, StringComparison.OrdinalIgnoreCase))
-                        throw new IOException("kho.xlsx đã thay đổi kể từ lần đọc gần nhất. Hãy đồng bộ lại trước khi lưu.");
                     source.Position = 0;
                     using var originalZip = new ZipArchive(source, ZipArchiveMode.Read, true);
+                    var fingerprint = ComputeFingerprint(originalZip);
+                    if (expectedWorkbookHash is not null &&
+                        !fingerprint.Equals(expectedWorkbookHash, StringComparison.OrdinalIgnoreCase))
+                        throw new IOException("kho.xlsx đã thay đổi kể từ lần đọc gần nhất. Hãy đồng bộ lại trước khi lưu.");
                     var parts = PrepareParts(originalZip, json);
                     using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     using (var resultZip = new ZipArchive(output, ZipArchiveMode.Create, true))
@@ -132,7 +132,7 @@ public static class WorkbookStateStore
                 }
 
                 File.Replace(staged, path, backup, ignoreMetadataErrors: false);
-                return HashFile(path);
+                return ComputeFingerprint(path);
             }
             finally
             {
@@ -354,9 +354,33 @@ public static class WorkbookStateStore
         document.Save(target, SaveOptions.DisableFormatting);
     }
 
-    private static string HashFile(string path)
+    public static string ComputeFingerprint(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        return Convert.ToHexString(SHA256.HashData(stream));
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+        return ComputeFingerprint(zip);
+    }
+
+    private static string ComputeFingerprint(ZipArchive zip)
+    {
+        var stateSheet = ResolveStateSheet(zip);
+        var excluded = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "[Content_Types].xml"
+        };
+        if (stateSheet is not null) excluded.Add(stateSheet);
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var buffer = new byte[81920];
+        foreach (var entry in zip.Entries.Where(x => !excluded.Contains(x.FullName))
+                     .OrderBy(x => x.FullName, StringComparer.Ordinal))
+        {
+            hash.AppendData(Encoding.UTF8.GetBytes(entry.FullName));
+            hash.AppendData(new byte[] { 0 });
+            using var input = entry.Open();
+            int read;
+            while ((read = input.Read(buffer, 0, buffer.Length)) > 0) hash.AppendData(buffer, 0, read);
+            hash.AppendData(new byte[] { 0 });
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
     }
 }
