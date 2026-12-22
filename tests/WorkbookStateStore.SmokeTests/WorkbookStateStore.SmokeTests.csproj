@@ -16,5 +16,6 @@
     <Compile Include="../../Services/PrimaryWorkbookInspector.cs" Link="PrimaryWorkbookInspector.cs" />
     <Compile Include="../../Services/PrimaryWorkbookTableExpander.cs" Link="PrimaryWorkbookTableExpander.cs" />
     <Compile Include="../../Services/ExcelReadSnapshot.cs" Link="ExcelReadSnapshot.cs" />
+    <Compile Include="../../Services/WorkbookFingerprint.cs" Link="WorkbookFingerprint.cs" />
   </ItemGroup>
 </Project>
