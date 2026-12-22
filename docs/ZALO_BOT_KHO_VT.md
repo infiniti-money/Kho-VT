@@ -1,6 +1,15 @@
 # Tích hợp Zalo Bot — Kho-VT
 
-## Quyết định kiến trúc
+## Quyết định kiến trúc — đồng bộ hai chiều
+
+**Kho-VT và Zalo Bot phải sử dụng `kho.xlsx` theo hai chiều, không phải chỉ đọc Excel hoặc chỉ lưu trạng thái nội bộ.**
+
+- Chiều Excel → Kho-VT/Zalo: khi workbook được sửa bằng Excel, ứng dụng đọc lại Danh mục, Nhập Xuất và Phiếu yêu cầu; tạo bản xem trước đối chiếu, phát hiện xung đột và chỉ áp dụng sau khi người dùng chấp nhận.
+- Chiều Kho-VT/Zalo → Excel: dữ liệu được tạo trong Kho-VT (bao gồm yêu cầu khởi tạo từ Zalo sau bước xác nhận) phải được ghi vào đúng sheet/cột hiện hữu của `kho.xlsx`, sau đó đọc lại xác minh.
+- Zalo không được ghi trực tiếp vào một bản sao workbook trên cloud. Bot chuyển yêu cầu tới ứng dụng Kho-VT đang mở workbook chính; ứng dụng là nơi kiểm tra quyền, xung đột, xác nhận và commit.
+- `WorkbookStateStore` giữ trạng thái HISA trong sheet ẩn của chính workbook; `MaterialRequestWorkbookWriter` ghi phiếu vào sheet Phiếu yêu cầu; giao dịch nhập/xuất phải đi qua writer giao dịch hiện hữu và quy trình xác nhận.
+- Không đồng bộ kiểu last-write-wins. Dùng fingerprint optimistic concurrency; nếu Excel đổi trong lúc xem trước/ghi thì dừng, yêu cầu đồng bộ lại. Không ghi đè công thức hoặc sheet ngoài phạm vi.
+- Một thao tác ghi thành công phải có read-back verification, backup và audit trail. Yêu cầu vật tư không được làm thay đổi tồn kho; chỉ giao dịch nhập/xuất đã được xác nhận mới được tác động tồn.
 
 - Nền tảng: **Zalo Bot Creator / Zalo Bot API**, không phải Zalo OA OpenAPI.
 - Nguồn dữ liệu nghiệp vụ duy nhất: workbook `kho.xlsx` được Kho-VT nạp và ghi qua `WorkbookStateStore`.
@@ -47,13 +56,13 @@ Tài liệu chính thức:
 
 ## Trạng thái triển khai
 
-Đã thêm lớp API client, lớp bảo vệ DPAPI, mô hình quyền deny-by-default và router lệnh tra cứu. Đây là nền tảng tích hợp, **chưa phải kết nối đang hoạt động**: chưa có UI quản trị để nhập token/cấp quyền, chưa gắn polling/webhook vào vòng đời MainWindow, chưa có giao dịch xác nhận hai bước hoặc kiểm thử Zalo thật.
+Đã thêm lớp API client, lớp bảo vệ DPAPI, mô hình quyền deny-by-default và router lệnh tra cứu. Hợp đồng đồng bộ hai chiều đã được xác định như phần trên. Đây là nền tảng tích hợp, **chưa phải kết nối đang hoạt động**: chưa có UI quản trị để nhập token/cấp quyền, chưa gắn polling/webhook vào vòng đời MainWindow, chưa có hàng đợi lệnh hai chiều, chưa có giao dịch xác nhận hai bước hoặc kiểm thử Zalo thật.
 
 Trước khi bật production cần hoàn thiện:
 1. UI cấu hình Bot Token (chỉ nhập vào SecureStore), kiểm tra `getMe`, quản lý grant theo Zalo user ID.
 2. Webhook HTTPS cho production (hoặc polling chỉ để thử nghiệm); webhook phải kiểm tra `X-Bot-Api-Secret-Token` bằng so sánh constant-time. Không bật webhook và polling cùng lúc.
 3. Queue sự kiện bền vững/chống trùng theo message_id, retry có giới hạn và audit log không chứa token/nội dung nhạy cảm.
-4. Gắn router vào trạng thái workbook đang mở; mọi ghi phải đi qua luồng UI hiện hữu và `PersistAsync`/writer của workbook.
+4. Gắn router vào trạng thái workbook đang mở; đọc dữ liệu mới nhất từ `kho.xlsx` và áp dụng reconciliation có preview. Mọi ghi phải đi qua luồng UI hiện hữu và writer của workbook; không ghi từ cloud worker trực tiếp.\n5. Xây hàng đợi lệnh hai chiều có mã yêu cầu, trạng thái draft/confirmed/committed/rejected, người tạo, người xác nhận và idempotency key. Bot chỉ tạo draft; người có quyền xác nhận trong Kho-VT trước khi ghi.\n6. Sau commit, đọc lại workbook, kiểm tra fingerprint và dữ liệu ghi thực tế; trả kết quả cho đúng chat người tạo.
 5. Luồng yêu cầu: tạo bản nháp → xem lại chi tiết → người có quyền xác nhận → ghi đúng sheet/cột có sẵn trong `kho.xlsx`.
 6. Luồng duyệt/nhập/xuất: xác thực lại người thực hiện, hiển thị đầy đủ SKU/số lượng/kho/phiếu, xác nhận trong ứng dụng, kiểm tra fingerprint workbook và ghi nguyên tử; tin nhắn Zalo không phải xác nhận cuối cùng.
 7. Smoke tests: token sai, ID lạ, quyền chéo, nhóm chat, event trùng, workbook khóa/thay đổi, timeout API, lỗi mạng, retry, restart và rollback.
