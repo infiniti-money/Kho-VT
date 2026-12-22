@@ -180,9 +180,10 @@ public static class WorkbookStateStore
                 Unit = string.IsNullOrWhiteSpace(stock.Unit) ? "Cái" : stock.Unit,
                 MinStock = stock.Minimum,
                 MinStockDefined = stock.Minimum > 0,
+                Department = stock.Department,
                 SourceRow = stock.Row,
                 SourceCurrentStock = stock.Current,
-                SourceOpeningStock = stock.Current
+                SourceOpeningStock = stock.Opening
             };
             item.WarehouseStocks["Kho tổng"] = stock.Current;
             state.Products.Add(item);
