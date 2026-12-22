@@ -22,19 +22,21 @@ Chạy `open_app.bat`, hoặc mở `publish-reconciled/HISA Quan Ly Kho.exe`.
 
 ## Tạo lại bản Windows
 
-Chạy `build_windows.bat`. Bản phát hành self-contained nằm trong `publish-reconciled`. Thư mục phát hành cần giữ các tệp nội dung `Assets`, `data`, `Web` và `static` cạnh chương trình. WebView2 Runtime vẫn cần được cài trên Windows.
+Chạy `build_windows.bat`. Bản phát hành self-contained nằm trong `publish-reconciled`. Thư mục phát hành cần giữ các tệp nội dung `Assets`, `Web` và `static` cạnh chương trình. WebView2 Runtime vẫn cần được cài trên Windows.
 
 ## Dữ liệu và lưu trữ
 
-Lần chạy đầu, ứng dụng nạp danh mục và lịch sử từ `data/initial_data.json`. Những thay đổi sau đó được lưu bằng `localStorage` của WebView2 trên máy hiện tại. Hồ sơ WebView2 được giữ tại `%LOCALAPPDATA%\HISA\QuanLyKho\WebView2`. Dùng **Sao lưu & dữ liệu** để xuất hoặc phục hồi tệp JSON khi chuyển máy.
+`kho.xlsx` là **nguồn dữ liệu duy nhất (Single Source of Truth)**. Ứng dụng yêu cầu chọn workbook ở lần chạy đầu; Registry Windows chỉ nhớ đường dẫn, không chứa dữ liệu nghiệp vụ. Danh mục, số dư theo kho, giao dịch, phiếu chờ, yêu cầu vật tư, người nhận, bộ phận, mẫu in và cấu hình HISA được lưu trong sheet ẩn `_HISA_STATE` của chính workbook. Không tạo JSON sidecar hoặc database nghiệp vụ phụ.
 
-App chỉ tạo giao dịch mới cho các phiếu nhập, xuất, điều chuyển và điều chỉnh. Các dòng lịch sử nhập từ Excel được giữ làm nhật ký tham chiếu và không cộng lại vào số dư snapshot. Phiếu nhập kho và phiếu xuất kho có thể in từ Nhật ký giao dịch sau khi lưu.
+Nếu nâng cấp từ bản cũ, localStorage chỉ được đọc một lần để di chuyển dữ liệu vào workbook; chỉ xóa cache sau khi ghi và đọc lại xác minh thành công. Không còn `data/initial_data.json` trong gói cài đặt. Sao lưu/khôi phục dùng workbook `.xlsx` đầy đủ; tự động giữ tối đa 10 bản `.bak` gần nhất.
+
+Các dòng lịch sử nhập từ Excel được giữ làm nhật ký tham chiếu và không cộng lại vào số dư snapshot. Phiếu nhập kho và phiếu xuất kho có thể in từ Nhật ký giao dịch sau khi lưu.
 
 ## Nhập và xuất Excel
 
 Trong danh mục tồn kho, dùng **Mẫu Excel** để tạo mẫu có các cột SKU, tên, nhóm, đơn vị, bộ phận và số dư theo kho; **Xuất Excel** để tải danh mục hiện tại; **Nhập Excel** để thêm hoặc cập nhật hàng hóa. Ứng dụng cũng nhận cột `Mã hàng`, `Tên hàng`, `Đơn vị`, `Tồn tối thiểu`, `Bộ phận` và `Tồn hiện tại` từ workbook kho. Các số dư mới nhập sẽ tạo dòng điều chỉnh trong nhật ký.
 
-Ảnh vật tư được nén trước khi lưu trong hồ sơ ứng dụng và bản sao lưu. Dung lượng ảnh tối đa toàn bộ danh mục là 2 MB để giữ dữ liệu cục bộ ổn định.
+Ảnh vật tư được nén trước khi lưu trong sheet `_HISA_STATE` của `kho.xlsx` và các bản sao lưu workbook. Dung lượng ảnh tối đa toàn bộ danh mục là 2 MB để giữ dữ liệu cục bộ ổn định.
 
 ## Hàng chờ phiếu và đối chiếu tồn
 
