@@ -124,10 +124,14 @@ public partial class MainWindow : Window
                 _workbookHash = created.WorkbookHash;
             }
 
-            State.PrimaryExcelPath = Path.GetFullPath(workbookPath);
-            State.SourceFile = Path.GetFileName(workbookPath);
+            var selectedPath = Path.GetFullPath(workbookPath);
+            var pathChanged = !string.Equals(State.PrimaryExcelPath, selectedPath, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(State.SourceFile, Path.GetFileName(selectedPath), StringComparison.Ordinal);
+            State.PrimaryExcelPath = selectedPath;
+            State.SourceFile = Path.GetFileName(selectedPath);
             await InventoryStore.ClearLegacyAsync(StorageWebView.CoreWebView2);
-            _workbookHash = await WorkbookStateStore.SaveAsync(workbookPath, State, _workbookHash);
+            if (pathChanged)
+                _workbookHash = await WorkbookStateStore.SaveAsync(selectedPath, State, _workbookHash);
             LoadMicrophonePreferences();
             InitializeFilters();
             RenderAll();
