@@ -54,9 +54,43 @@ Tài liệu chính thức:
 | `NHAP` | ReceiveStock | Không tự ghi; cần xác nhận trong ứng dụng |
 | `XUAT` | IssueStock | Không tự ghi; cần xác nhận trong ứng dụng |
 
+## Trợ lý AI dạy Zalo Chatbot — chế độ B
+
+### Nguyên tắc đào tạo
+
+- Trợ lý phân tích nguồn được phép, đề xuất câu hỏi/đáp án và tự phát hành kiến thức phổ thông không làm thay đổi dữ liệu hay quyền nghiệp vụ.
+- Kiến thức liên quan quy trình, cấu trúc workbook, tồn kho, số lượng, duyệt, nhập/xuất, giá, nhà cung cấp, công nợ hoặc phân quyền được gắn nhãn BusinessCritical và phải có người được cấp quyền ApproveKnowledge duyệt.
+- Quyền TrainKnowledge và ApproveKnowledge tách biệt; không suy diễn quyền duyệt từ quyền đọc, vận hành hoặc ManageAccess.
+- Mọi kiến thức đã duyệt có dấu vết nguồn, fingerprint bằng chứng, thời điểm và người duyệt. Từ chối/không tìm thấy kiến thức thì bot hỏi lại hoặc trả hướng dẫn, không tự suy đoán.
+
+### Nguồn học
+
+| Nguồn | Cách sử dụng |
+|---|---|
+| Excel | Học cấu trúc sheet/cột và cách diễn giải ổn định; cần duyệt. Không sao chép tồn, số lượng, giá trị hoặc dòng nghiệp vụ vào bộ nhớ. Dữ liệu phải đọc trực tiếp từ kho.xlsx. |
+| Conversation | Rút trích FAQ/ý định sau khi loại email, số điện thoại và bí mật dạng token; không lưu transcript thô. Kiến thức phổ thông được tự phát hành; nội dung nghiệp vụ nhạy cảm chờ duyệt. |
+| Procedures | Học quy trình và quy tắc; luôn chờ ApproveKnowledge. |
+| Errors | Rút trích cách giải thích/lỗi phổ thông để tự cập nhật; hướng dẫn có tác động nghiệp vụ phải duyệt. |
+| Reports | Học cách đọc/giải thích báo cáo ở mức phương pháp; không lưu số liệu, số dư hay kết quả theo ngày. Số liệu truy vấn trực tiếp từ workbook. |
+
+### Lưu trữ và ranh giới dữ liệu
+
+- Bộ nhớ kiến thức không phải kho nghiệp vụ; file kiến thức được mã hóa DPAPI CurrentUser tại LocalAppData/HISA/QuanLyKho/Secure.
+- Không lưu bản sao kho.xlsx, số dư, phiếu, lịch sử nhập/xuất hoặc báo cáo số liệu trong kho kiến thức.
+- Không gửi workbook/hội thoại thô tới mô hình bên ngoài trong triển khai hiện tại.
+- Khi chưa có adapter AI/provider được cấu hình, lõi hiện tại chỉ truy xuất kiến thức đã phát hành theo độ tương đồng từ vựng; chưa phải mô hình sinh ngôn ngữ tự do.
+- ZaloBotLearningService.Propose tạo đề xuất từ nội dung đã được ứng dụng/giáo viên chuẩn hóa. Tích hợp thu thập tự động từ luồng Zalo, parser workbook và pipeline phân tích lỗi/báo cáo vẫn cần nối vào vòng đời ứng dụng.
+
+### Kiểm soát an toàn
+
+- General: tự phát hành theo chế độ B.
+- BusinessCritical: chỉ đưa vào kho đã phát hành sau khi người duyệt có ApproveKnowledge xác nhận.
+- Chatbot chỉ dùng kiến thức đã phát hành; nội dung chờ duyệt không được truy xuất để trả lời người dùng.
+- Không có bất kỳ đường đi nào từ quy trình học sang writer nhập/xuất/duyệt phiếu. Mọi giao dịch tiếp tục cần quyền nghiệp vụ và xác nhận trong ứng dụng Kho-VT.
+
 ## Trạng thái triển khai
 
-Đã thêm lớp API client, lớp bảo vệ DPAPI, mô hình quyền deny-by-default và router lệnh tra cứu. Hợp đồng đồng bộ hai chiều đã được xác định như phần trên. Đây là nền tảng tích hợp, **chưa phải kết nối đang hoạt động**: chưa có UI quản trị để nhập token/cấp quyền, chưa gắn polling/webhook vào vòng đời MainWindow, chưa có hàng đợi lệnh hai chiều, chưa có giao dịch xác nhận hai bước hoặc kiểm thử Zalo thật.
+Đã thêm lớp API client, lớp bảo vệ DPAPI, mô hình quyền deny-by-default, router tra cứu và lõi học kiến thức chế độ B (tự phát hành General, chờ duyệt BusinessCritical, lưu DPAPI, cách ly dữ liệu workbook). Smoke tests đã được mở rộng nhưng chưa có kết quả CI xác nhận. Đây vẫn là nền tảng tích hợp, **chưa phải kết nối đang hoạt động**: chưa có UI quản trị để nhập token/cấp quyền, chưa gắn polling/webhook vào vòng đời MainWindow, chưa có hàng đợi lệnh hai chiều, chưa có giao dịch xác nhận hai bước hoặc kiểm thử Zalo thật.
 
 Trước khi bật production cần hoàn thiện:
 1. UI cấu hình Bot Token (chỉ nhập vào SecureStore), kiểm tra `getMe`, quản lý grant theo Zalo user ID.
