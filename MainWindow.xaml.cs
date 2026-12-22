@@ -681,6 +681,12 @@ public partial class MainWindow : Window
     private void NavReplenishment_Click(object sender, RoutedEventArgs e) =>
         RequestRootNavigation(() => _ = OpenMaterialRequestsAsync());
     private void NavAi_Click(object sender, RoutedEventArgs e) => OpenAiAssistant();
+    private void NavBotAdmin_Click(object sender, RoutedEventArgs e)
+    {
+        var page = new ZaloBotAdminWindow(() => _state) { Owner = this };
+        page.ShowDialog();
+    }
+
 
     private void HomeHandsFree_Click(object sender, RoutedEventArgs e) => OpenAiAssistant(startHandsFree: true);
 
