@@ -148,3 +148,14 @@ Không tự tạo Worker/D1/KV hoặc cơ sở dữ liệu nghiệp vụ trên c
 5. Kiểm thử workbook thực tế: fingerprint, xung đột, backup/read-back; không cho bot ghi trực tiếp.
 6. Kiểm thử prompt injection, nội dung độc hại, câu hỏi nghiệp vụ lách từ khóa và rò rỉ dữ liệu.
 7. Chỉ xem xét Ready for review/merge khi PR #50 nền và PR #51 có CI/QA đủ bằng chứng. Không bypass Branch Protection.
+
+
+## Cập nhật triển khai UI và vòng đời Bot
+
+- `ZaloBotAdminWindow.xaml` / `.xaml.cs`: màn hình quản trị cấu hình Bot Token/Webhook Secret (chỉ lưu DPAPI CurrentUser), kiểm tra `getMe`, quản lý grant theo Zalo User ID, duyệt/từ chối kiến thức và xem kiến thức đã phát hành.
+- `MainWindow.xaml` / `.xaml.cs`: thêm điều hướng “AI & Zalo Bot”.
+- `Services/ZaloBotPollingService.cs`: polling nền khi ứng dụng Windows đang mở; chỉ xử lý private chat, gọi router/Supervisor và gửi phản hồi. Khi ứng dụng chưa nạp `kho.xlsx`, bot từ chối tra cứu và yêu cầu mở workbook chính.
+- `Services/ZaloBotUpdateLedger.cs`: sổ chống phát lại chỉ lưu khóa chat/message, mã hóa DPAPI, giới hạn 5.000 khóa; không lưu transcript.
+- Zalo smoke suite bổ sung kiểm tra replay ledger tồn tại qua lần khởi động lại.
+- Polling và webhook không được chạy đồng thời. UI hiện cung cấp polling thực tế; webhook chưa bật vì cần endpoint HTTPS công khai, xác minh header secret constant-time, durable ingress và kiểm thử mạng. Không tạo Worker/D1/KV hay bản sao dữ liệu kho.
+- UI quản lý quyền/kiến thức là thao tác local trên máy Windows; sau khi thay đổi grant cần lưu cấu hình DPAPI trước khi khởi động lại polling. AI không được cấp tool ghi workbook.
