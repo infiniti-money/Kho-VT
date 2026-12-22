@@ -92,7 +92,21 @@ public partial class MainWindow : Window
             await NavigateAndWaitAsync(ChartsWebView, "https://hisa.local/Web/charts.html");
             ChartsWebView.CoreWebView2.WebMessageReceived += ChartsWebMessageReceived;
 
-            _state = await InventoryStore.LoadOrSeedAsync(StorageWebView.CoreWebView2);
+            var workbookPath = await InventoryStore.GetLegacyWorkbookPathAsync(StorageWebView.CoreWebView2);
+            if (string.IsNullOrWhiteSpace(workbookPath) || !File.Exists(workbookPath))
+            {
+                var workbookDialog = new Microsoft.Win32.OpenFileDialog
+                {
+                    Title = "Chọn kho.xlsx làm nguồn dữ liệu duy nhất",
+                    Filter = "Sổ kho Excel (*.xlsx)|*.xlsx",
+                    FileName = "kho.xlsx",
+                    CheckFileExists = true
+                };
+                if (workbookDialog.ShowDialog(this) != true)
+                    throw new OperationCanceledException("Chưa chọn kho.xlsx. Ứng dụng chưa nạp hoặc tạo dữ liệu nghiệp vụ.");
+                workbookPath = workbookDialog.FileName;
+            }
+            _state = await InventoryStore.LoadOrSeedAsync(StorageWebView.CoreWebView2, workbookPath);
             LoadMicrophonePreferences();
             InitializeFilters();
             RenderAll();
