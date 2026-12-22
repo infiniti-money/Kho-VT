@@ -148,7 +148,7 @@ public static class WorkbookStateStore
 
     private static string NormalizeSheetPart(string target)
     {
-        var value = target.Replace('\\\\', '/').TrimStart('/');
+        var value = target.Replace((char)92, '/').TrimStart('/');
         if (!value.StartsWith("xl/", StringComparison.OrdinalIgnoreCase))
             value = "xl/" + value;
         if (!value.StartsWith("xl/worksheets/", StringComparison.OrdinalIgnoreCase) ||
