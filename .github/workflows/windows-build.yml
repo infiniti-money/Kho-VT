@@ -46,6 +46,9 @@ jobs:
       - name: Smoke test offline updater and safe file replacement
         run: dotnet run --project Updater/HisaUpdater.csproj --configuration Release -- --self-test
 
+      - name: Test Zalo Bot access policy and DPAPI secret storage
+        run: dotnet run --project tests/ZaloBot.SmokeTests/ZaloBot.SmokeTests.csproj --configuration Release --nologo
+
       - name: Test single-active-workspace navigation
         run: dotnet run --project tests/WorkspaceNavigation.SmokeTests/WorkspaceNavigation.SmokeTests.csproj --configuration Release --nologo
 
