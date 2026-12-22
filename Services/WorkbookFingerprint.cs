@@ -16,6 +16,7 @@ public static class WorkbookFingerprint
     private static readonly XNamespace M = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private static readonly XNamespace P = "http://schemas.openxmlformats.org/package/2006/relationships";
+    private static readonly XNamespace C = "http://schemas.openxmlformats.org/package/2006/content-types";
 
     public static string Compute(string path)
     {
@@ -33,26 +34,54 @@ public static class WorkbookFingerprint
 
     public static string Compute(ZipArchive zip)
     {
-        var stateSheet = ResolveStateSheet(zip);
-        var excluded = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "[Content_Types].xml"
-        };
-        if (stateSheet is not null) excluded.Add(stateSheet);
+        var stateSheetPath = ResolveStateSheet(zip);
+        var workbook = ReadXml(zip, "xl/workbook.xml");
+        var stateSheet = workbook.Descendants(M + "sheet")
+            .SingleOrDefault(x => (string?)x.Attribute("name") == "_HISA_STATE");
+        var stateRelationshipId = (string?)stateSheet?.Attribute(R + "id");
+        stateSheet?.Remove();
+        // HISA and the transaction writers request Excel recalculation by
+        // changing calcPr. It is runtime metadata, not a business-data change.
+        workbook.Descendants(M + "calcPr").FirstOrDefault()?.Remove();
+
+        var relationships = ReadXml(zip, "xl/_rels/workbook.xml.rels");
+        if (!string.IsNullOrWhiteSpace(stateRelationshipId))
+            relationships.Descendants(P + "Relationship")
+                .SingleOrDefault(x => (string?)x.Attribute("Id") == stateRelationshipId)?.Remove();
+
+        var contentTypes = ReadXml(zip, "[Content_Types].xml");
+        if (stateSheetPath is not null)
+            contentTypes.Descendants(C + "Override")
+                .SingleOrDefault(x => (string?)x.Attribute("PartName") == "/" + stateSheetPath)?.Remove();
+
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-        var buffer = new byte[81920];
-        foreach (var entry in zip.Entries.Where(x => !excluded.Contains(x.FullName))
+        foreach (var entry in zip.Entries.Where(x => x.FullName != stateSheetPath)
                      .OrderBy(x => x.FullName, StringComparer.Ordinal))
         {
             hash.AppendData(Encoding.UTF8.GetBytes(entry.FullName));
             hash.AppendData(new byte[] { 0 });
-            using var input = entry.Open();
-            int read;
-            while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
-                hash.AppendData(buffer, 0, read);
+            byte[] content;
+            if (entry.FullName == "xl/workbook.xml") content = XmlBytes(workbook);
+            else if (entry.FullName == "xl/_rels/workbook.xml.rels") content = XmlBytes(relationships);
+            else if (entry.FullName == "[Content_Types].xml") content = XmlBytes(contentTypes);
+            else
+            {
+                using var input = entry.Open();
+                using var buffer = new MemoryStream();
+                input.CopyTo(buffer);
+                content = buffer.ToArray();
+            }
+            hash.AppendData(content);
             hash.AppendData(new byte[] { 0 });
         }
         return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    private static byte[] XmlBytes(XDocument document)
+    {
+        using var stream = new MemoryStream();
+        document.Save(stream, SaveOptions.DisableFormatting);
+        return stream.ToArray();
     }
 
     private static string? ResolveStateSheet(ZipArchive zip)
