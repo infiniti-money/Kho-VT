@@ -102,8 +102,8 @@ public sealed class WorkbookSupabaseMigrator
         }
 
         var readBack = new Dictionary<string, int>(StringComparer.Ordinal);
-        var actualItems = await _client.SelectAllAsync("inventory_items", "id", cancellationToken: cancellationToken);
-        var actualBalances = await _client.SelectAllAsync("stock_balances", "item_id,warehouse", cancellationToken: cancellationToken);
+        var actualItems = await _client.SelectAllAsync("inventory_items", "id,sku", cancellationToken: cancellationToken);
+        var actualBalances = await _client.SelectAllAsync("stock_balances", "item_id,warehouse,quantity", cancellationToken: cancellationToken);
         var actualTransactions = await _client.SelectAllAsync("inventory_transactions", "id", cancellationToken: cancellationToken);
         var actualPending = await _client.SelectAllAsync("pending_movements", "id", cancellationToken: cancellationToken);
         var actualRequests = await _client.SelectAllAsync("material_requests", "id", cancellationToken: cancellationToken);
@@ -121,9 +121,24 @@ public sealed class WorkbookSupabaseMigrator
             rows.Select(x => (x?["item_id"]?.GetValue<string>() ?? "") + "\\0" +
                              (x?["warehouse"]?.GetValue<string>() ?? "")).ToHashSet(StringComparer.Ordinal);
 
+        var expectedSkus = state.Products.ToDictionary(x => x.Id, x => x.Sku, StringComparer.Ordinal);
+        var actualSkus = actualItems.ToDictionary(
+            x => x?["id"]?.GetValue<string>() ?? "",
+            x => x?["sku"]?.GetValue<string>() ?? "", StringComparer.Ordinal);
+        var expectedBalances = state.Products.SelectMany(x => x.WarehouseStocks.Select(w =>
+            new { Key = x.Id + "\\0" + w.Key, Quantity = w.Value }))
+            .ToDictionary(x => x.Key, x => x.Quantity, StringComparer.Ordinal);
+        var actualQuantities = actualBalances.ToDictionary(
+            x => (x?["item_id"]?.GetValue<string>() ?? "") + "\\0" +
+                 (x?["warehouse"]?.GetValue<string>() ?? ""),
+            x => x?["quantity"]?.GetValue<double>() ?? double.NaN, StringComparer.Ordinal);
         var exact = Keys(actualItems, "id").SetEquals(state.Products.Select(x => x.Id)) &&
-            BalanceKeys(actualBalances).SetEquals(state.Products.SelectMany(x =>
-                x.WarehouseStocks.Keys.Select(w => x.Id + "\\0" + w))) &&
+            expectedSkus.Count == actualSkus.Count && expectedSkus.All(x => actualSkus.TryGetValue(x.Key, out var sku) &&
+                string.Equals(x.Value, sku, StringComparison.Ordinal)) &&
+            expectedBalances.Count == actualQuantities.Count && expectedBalances.All(x =>
+                actualQuantities.TryGetValue(x.Key, out var quantity) &&
+                Math.Abs(x.Value - quantity) <= 0.0000001d) &&
+            BalanceKeys(actualBalances).SetEquals(expectedBalances.Keys) &&
             Keys(actualTransactions, "id").SetEquals(state.Transactions.Select(x => x.Id)) &&
             Keys(actualPending, "id").SetEquals(state.PendingMovements.Select(x => x.Id)) &&
             Keys(actualRequests, "id").SetEquals(state.MaterialRequests.Select(x => x.Id)) &&
