@@ -77,6 +77,12 @@ public sealed class WorkbookSupabaseMigrator
         if (current.Sha256 != approvedPreview.Sha256 || current.ByteLength != approvedPreview.ByteLength)
             throw new IOException("Workbook đã thay đổi sau preview. Hãy tạo preview mới; không tiếp tục import.");
 
+        var backup = await CreateImmutableBackupAsync(workbookPath,
+            Path.Combine(Path.GetDirectoryName(Path.GetFullPath(workbookPath))!, "Supabase-Migration-Backups"),
+            cancellationToken);
+        if (!string.Equals(backup.Sha256, current.Sha256, StringComparison.Ordinal))
+            throw new IOException("SHA-256 backup không trùng preview. Đã dừng trước khi ghi lên Supabase.");
+
         var payload = BuildPayload(state);
         var imported = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var table in payload)
@@ -96,25 +102,34 @@ public sealed class WorkbookSupabaseMigrator
         }
 
         var readBack = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var entry in new[] { ("inventory_items", "id"), ("stock_balances", "item_id,warehouse"),
-                     ("inventory_transactions", "id"), ("pending_movements", "id"), ("material_requests", "id"),
-                     ("warehouse_settings", "setting_key") })
-        {
-            var rows = await _client.SelectAsync(entry.Item1, "select=" + Uri.EscapeDataString(entry.Item2) + "&limit=10000", cancellationToken);
-            readBack[entry.Item1] = rows.Count;
-        }
+        var actualItems = await _client.SelectAllAsync("inventory_items", "id", cancellationToken: cancellationToken);
+        var actualBalances = await _client.SelectAllAsync("stock_balances", "item_id,warehouse", cancellationToken: cancellationToken);
+        var actualTransactions = await _client.SelectAllAsync("inventory_transactions", "id", cancellationToken: cancellationToken);
+        var actualPending = await _client.SelectAllAsync("pending_movements", "id", cancellationToken: cancellationToken);
+        var actualRequests = await _client.SelectAllAsync("material_requests", "id", cancellationToken: cancellationToken);
+        var actualSettings = await _client.SelectAllAsync("warehouse_settings", "setting_key", cancellationToken: cancellationToken);
+        readBack["inventory_items"] = actualItems.Count;
+        readBack["stock_balances"] = actualBalances.Count;
+        readBack["inventory_transactions"] = actualTransactions.Count;
+        readBack["pending_movements"] = actualPending.Count;
+        readBack["material_requests"] = actualRequests.Count;
+        readBack["warehouse_settings"] = actualSettings.Count;
 
-        var expectedCounts = new Dictionary<string, int>
-        {
-            ["inventory_items"] = state.Products.Count,
-            ["stock_balances"] = state.Products.Sum(x => x.WarehouseStocks.Count),
-            ["inventory_transactions"] = state.Transactions.Count,
-            ["pending_movements"] = state.PendingMovements.Count,
-            ["material_requests"] = state.MaterialRequests.Count,
-            ["warehouse_settings"] = 1
-        };
-        var matches = expectedCounts.All(x => readBack.TryGetValue(x.Key, out var actual) && actual == x.Value);
-        if (!matches) throw new InvalidDataException("Import đã gửi xong nhưng read-back counts chưa khớp. Giữ nguyên workbook; không cutover.");
+        static HashSet<string> Keys(JsonArray rows, string key) =>
+            rows.Select(x => x?[key]?.GetValue<string>() ?? "").ToHashSet(StringComparer.Ordinal);
+        static HashSet<string> BalanceKeys(JsonArray rows) =>
+            rows.Select(x => (x?["item_id"]?.GetValue<string>() ?? "") + "\\0" +
+                             (x?["warehouse"]?.GetValue<string>() ?? "")).ToHashSet(StringComparer.Ordinal);
+
+        var exact = Keys(actualItems, "id").SetEquals(state.Products.Select(x => x.Id)) &&
+            BalanceKeys(actualBalances).SetEquals(state.Products.SelectMany(x =>
+                x.WarehouseStocks.Keys.Select(w => x.Id + "\\0" + w))) &&
+            Keys(actualTransactions, "id").SetEquals(state.Transactions.Select(x => x.Id)) &&
+            Keys(actualPending, "id").SetEquals(state.PendingMovements.Select(x => x.Id)) &&
+            Keys(actualRequests, "id").SetEquals(state.MaterialRequests.Select(x => x.Id)) &&
+            Keys(actualSettings, "setting_key").SetEquals(["application_state"]);
+        if (!exact)
+            throw new InvalidDataException("Read-back IDs/SKU keys không khớp nguồn. Giữ nguyên workbook; không cutover.");
         return new MigrationResult(current.Sha256, imported, readBack, true);
     }
 
