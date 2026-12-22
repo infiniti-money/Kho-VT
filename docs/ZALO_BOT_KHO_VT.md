@@ -106,3 +106,45 @@ Trước khi bật production cần hoàn thiện:
 ## Giới hạn hiện tại
 
 Không tự tạo Worker/D1/KV hoặc cơ sở dữ liệu nghiệp vụ trên cloud. Khi cần nhận webhook từ internet, chỉ dùng một endpoint HTTPS làm lớp vận chuyển sự kiện; không lưu trạng thái tồn kho ở đó. Nếu ứng dụng Windows hoặc máy chứa `kho.xlsx` tắt, tích hợp không thể xử lý nghiệp vụ cho đến khi máy chạy lại.
+
+## Kiến trúc nâng cấp đã chốt — AI Supervisor đa chuyên gia
+
+### 1. Phân lớp hệ thống
+
+- **Data plane:** chỉ ứng dụng Kho-VT đọc/ghi workbook `kho.xlsx`; mọi truy vấn nghiệp vụ phải lấy dữ liệu hiện thời từ workbook đã nạp. Không tạo bản sao dữ liệu nghiệp vụ trong cloud hoặc Knowledge Hub.
+- **Knowledge plane:** lưu kiến thức giải thích tái sử dụng (FAQ, hướng dẫn đã duyệt, cách diễn giải lỗi và phương pháp báo cáo), có trạng thái Pending/Published/Rejected, fingerprint nguồn và người tạo/người duyệt. Không lưu tồn, số lượng, giá, phiếu, giao dịch hoặc kết quả báo cáo theo ngày.
+- **Control plane:** `ZaloBotAccessPolicy` deny-by-default; tách quyền đọc, tạo yêu cầu, duyệt yêu cầu, nhập, xuất, đào tạo và duyệt kiến thức. Quyền đọc/đào tạo không suy ra quyền duyệt hay giao dịch.
+- **AI plane:** `ZaloAiSupervisor` điều phối ConversationAnalyst, InventoryProcedureExpert, KnowledgeCurator và QualityEvaluator. Các chuyên gia chỉ phân tích/phân loại/kiểm định; không có tool ghi workbook hay quyền giao dịch. Supervisor là điểm duy nhất tổng hợp câu trả lời.
+
+### 2. Mức tự chủ có kiểm soát
+
+- Kiến thức phổ thông từ nguồn đã khử dữ liệu nhạy cảm có thể tự phát hành theo chế độ B hiện hữu.
+- Quy trình, cấu trúc workbook và nội dung nghiệp vụ nhạy cảm vẫn chờ người có `ApproveKnowledge` duyệt.
+- Supervisor ưu tiên truy xuất kiến thức đã phát hành. Nếu không có nguồn phù hợp, phải hỏi lại hoặc từ chối; không tự tạo số liệu.
+- Yêu cầu duyệt/nhập/xuất hoặc thay đổi dữ liệu nghiệp vụ luôn bị chặn khỏi đường gọi AI provider. Bot chỉ hướng dẫn mở ứng dụng để người được phân quyền xác nhận.
+- `TransactionActionAllowed` luôn false ở kết quả Supervisor. Không có dependency tới workbook writer, request writer hoặc movement writer.
+
+### 3. Hybrid tiết kiệm
+
+- `IZaloAiCompletionProvider` là hợp đồng trung lập nhà cung cấp; không khóa vào Gemini/OpenAI hoặc nhà cung cấp trả phí.
+- Mặc định `AllowExternalProvider=false`: chỉ dùng kiến thức đã duyệt, không phát sinh chi phí mô hình.
+- Chỉ khi cấu hình rõ `AllowExternalProvider=true` và provider đã được cấu hình, Supervisor mới gửi tối đa một câu hỏi đã giới hạn độ dài/khử email, điện thoại và chuỗi bí mật.
+- Không gửi workbook, số liệu tồn, phiếu, giao dịch, transcript thô hoặc token Zalo tới provider.
+- Không có provider được cấu hình trong PR này; đây là abstraction và orchestration an toàn, không tuyên bố AI model đã hoạt động.
+
+### 4. Các thành phần mã mới
+
+- `Services/ZaloAiSupervisor.cs`: mô hình kết quả, vai trò chuyên gia, knowledge retriever adapter, provider contract, policy và orchestrator.
+- `Services/ZaloBotCommandRouter.cs`: bổ sung `HandleAsync` để đưa hội thoại tự nhiên qua Supervisor; các lệnh nghiệp vụ hiện hữu vẫn giữ nguyên hành vi an toàn.
+- `tests/ZaloBot.SmokeTests/ZaloAiSupervisorSmokeTests.cs`: kiểm tra deny-before-provider, local-first, sensitive-intent block, specialist findings, giới hạn một lần gọi provider và khử dữ liệu.
+- Supervisor không thực hiện thao tác ghi và không có đường truy cập writer của `kho.xlsx`.
+
+### 5. Gate còn phải nghiệm thu
+
+1. Chạy Windows build và toàn bộ Zalo smoke tests trên SHA mới nhất.
+2. Kiểm thử provider adapter thực tế với quota/cost cap, timeout, lỗi mạng và redaction; không bật provider mặc định.
+3. Kiểm thử tích hợp router với luồng polling/webhook và Zalo private chat; hiện chưa bật lifecycle production.
+4. Hoàn thiện UI cấu hình provider/token/grants và màn hình duyệt kiến thức; không đưa token vào Git hoặc workbook.
+5. Kiểm thử workbook thực tế: fingerprint, xung đột, backup/read-back; không cho bot ghi trực tiếp.
+6. Kiểm thử prompt injection, nội dung độc hại, câu hỏi nghiệp vụ lách từ khóa và rò rỉ dữ liệu.
+7. Chỉ xem xét Ready for review/merge khi PR #50 nền và PR #51 có CI/QA đủ bằng chứng. Không bypass Branch Protection.
