@@ -33,7 +33,7 @@ public static class WorkbookStateStore
     public static Snapshot? Read(string workbookPath)
     {
         var path = Path.GetFullPath(workbookPath);
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var stream = ExcelReadSnapshot.Capture(path);
         using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
         var sheet = ResolveStateSheet(zip);
         if (sheet is null) return null;
@@ -373,7 +373,7 @@ public static class WorkbookStateStore
 
     public static string ComputeFingerprint(string path)
     {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var stream = ExcelReadSnapshot.Capture(path);
         using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
         return ComputeFingerprint(zip);
     }
