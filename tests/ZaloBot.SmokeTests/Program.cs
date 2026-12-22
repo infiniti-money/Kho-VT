@@ -31,4 +31,38 @@ Assert(loaded.Grants.Length == 3, "Grant list roundtrip failed.");
 store.Delete();
 Assert(store.Load() is null, "Deleted config still exists.");
 Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
-Console.WriteLine("PASS: Zalo access policy deny-by-default and DPAPI secret-store roundtrip.");
+var knowledgePath = Path.Combine(Path.GetTempPath(), "hisa-zalo-knowledge-" + Guid.NewGuid().ToString("N"), "knowledge.dpapi");
+var knowledgeStore = new ZaloBotKnowledgeStore(knowledgePath);
+var learning = new ZaloBotLearningService(knowledgeStore);
+var general = learning.Propose(ZaloKnowledgeSource.Error,
+    "Chatbot trả lời thế nào khi không hiểu câu hỏi?",
+    "Chatbot cần hỏi lại một câu ngắn để làm rõ yêu cầu.",
+    "trainer", "case-001");
+Assert(knowledgeStore.Load().Published.Any(x => x.Id == general.Id),
+    "General knowledge should be auto-published in mode B.");
+Assert(learning.TryAnswer("Khi bot không hiểu câu hỏi thì sao?") is not null,
+    "Published knowledge should be retrievable.");
+
+var sensitive = learning.Propose(ZaloKnowledgeSource.Procedure,
+    "Quy trình duyệt phiếu nhập kho như thế nào?",
+    "Người có quyền phải mở ứng dụng và xác nhận trực tiếp.",
+    "trainer", "procedure-approve-001");
+Assert(knowledgeStore.Load().Pending.Any(x => x.Id == sensitive.Id),
+    "Business-critical knowledge must remain pending.");
+var deniedReview = false;
+try { learning.Review(sensitive.Id, approve: true, "read-only", hasApprovalPermission: false); }
+catch (UnauthorizedAccessException) { deniedReview = true; }
+Assert(deniedReview, "Knowledge approval must enforce a separate permission.");
+Assert(learning.Review(sensitive.Id, approve: true, "warehouse-admin", hasApprovalPermission: true),
+    "Authorized reviewer could not approve knowledge.");
+Assert(knowledgeStore.Load().Published.Any(x => x.Id == sensitive.Id),
+    "Approved knowledge was not published.");
+
+var excelRejected = false;
+try { learning.Propose(ZaloKnowledgeSource.Excel, "Tồn mã A01?", "Còn 12 cái.", "trainer", "A01=12"); }
+catch (InvalidOperationException) { excelRejected = true; }
+Assert(excelRejected, "Workbook facts must never be copied into chatbot memory.");
+
+File.Delete(knowledgePath);
+Directory.Delete(Path.GetDirectoryName(knowledgePath)!, recursive: true);
+Console.WriteLine("PASS: Zalo access policy, DPAPI stores, mode-B learning, approval gate and workbook-data isolation.");
