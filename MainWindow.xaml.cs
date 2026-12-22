@@ -437,7 +437,7 @@ public partial class MainWindow : Window
         {
             await InventoryStore.SaveAsync(StorageWebView.CoreWebView2, State);
             RefreshDashboard(); RefreshInventory(); RefreshAudit(); RefreshLabels(); RefreshSettings();
-            if (notify) ShowToast("Đã lưu thay đổi vào thiết bị này.");
+            if (notify) ShowToast("Đã lưu toàn bộ dữ liệu vào kho.xlsx.");
             return true;
         }
         catch (Exception ex) { ShowToast("Không thể lưu: " + ex.Message); return false; }
