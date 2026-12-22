@@ -63,6 +63,26 @@ public sealed class WorkbookSupabaseMigrator
             errors.Add("Có số dư kho không hữu hạn.");
         if (state.Transactions.Any(x => string.IsNullOrWhiteSpace(x.Id) || string.IsNullOrWhiteSpace(x.Sku)))
             errors.Add("Có giao dịch thiếu ID hoặc SKU.");
+        var duplicateTransactionIds = state.Transactions.GroupBy(x => x.Id, StringComparer.Ordinal).Where(x => x.Count() > 1);
+        errors.AddRange(duplicateTransactionIds.Select(x => $"Trùng ID giao dịch: {x.Key}"));
+        var duplicatePendingIds = state.PendingMovements.GroupBy(x => x.Id, StringComparer.Ordinal).Where(x => x.Count() > 1);
+        errors.AddRange(duplicatePendingIds.Select(x => $"Trùng ID phiếu chờ: {x.Key}"));
+        var duplicateRequestIds = state.MaterialRequests.GroupBy(x => x.Id, StringComparer.Ordinal).Where(x => x.Count() > 1);
+        errors.AddRange(duplicateRequestIds.Select(x => $"Trùng ID phiếu yêu cầu: {x.Key}"));
+        if (state.Products.Any(x => !double.IsFinite(x.MinStock) ||
+            (x.SourceCurrentStock.HasValue && !double.IsFinite(x.SourceCurrentStock.Value)) ||
+            (x.SourceOpeningStock.HasValue && !double.IsFinite(x.SourceOpeningStock.Value))))
+            errors.Add("Có định mức hoặc số dư nguồn không hữu hạn.");
+        if (state.Transactions.Any(x => x.Quantity.HasValue && !double.IsFinite(x.Quantity.Value) ||
+            x.SourceBefore.HasValue && !double.IsFinite(x.SourceBefore.Value) ||
+            x.SourceAfter.HasValue && !double.IsFinite(x.SourceAfter.Value)))
+            errors.Add("Có số lượng giao dịch hoặc số dư nguồn không hữu hạn.");
+        if (state.PendingMovements.Any(x => x.Lines.Any(line =>
+            !double.IsFinite(line.Quantity) || line.Quantity <= 0)))
+            errors.Add("Có phiếu chờ chứa số lượng dòng không hợp lệ.");
+        if (state.MaterialRequests.Any(x => x.Lines.Any(line =>
+            !double.IsFinite(line.Quantity) || line.Quantity <= 0)))
+            errors.Add("Có phiếu yêu cầu chứa số lượng dòng không hợp lệ.");
         var balances = state.Products.Sum(x => x.WarehouseStocks.Count);
         var bytes = File.ReadAllBytes(path);
         return new MigrationPreview(Path.GetFileName(path), Convert.ToHexString(SHA256.HashData(bytes)),
@@ -103,12 +123,12 @@ public sealed class WorkbookSupabaseMigrator
         }
 
         var readBack = new Dictionary<string, int>(StringComparer.Ordinal);
-        var actualItems = await _client.SelectAllAsync("inventory_items", "id,sku", cancellationToken: cancellationToken);
-        var actualBalances = await _client.SelectAllAsync("stock_balances", "item_id,warehouse,quantity", cancellationToken: cancellationToken);
-        var actualTransactions = await _client.SelectAllAsync("inventory_transactions", "id", cancellationToken: cancellationToken);
-        var actualPending = await _client.SelectAllAsync("pending_movements", "id", cancellationToken: cancellationToken);
-        var actualRequests = await _client.SelectAllAsync("material_requests", "id", cancellationToken: cancellationToken);
-        var actualSettings = await _client.SelectAllAsync("warehouse_settings", "setting_key", cancellationToken: cancellationToken);
+        var actualItems = await _client.SelectAllAsync("inventory_items", "id,sku", "id.asc", cancellationToken: cancellationToken);
+        var actualBalances = await _client.SelectAllAsync("stock_balances", "item_id,warehouse,quantity", "item_id.asc,warehouse.asc", cancellationToken: cancellationToken);
+        var actualTransactions = await _client.SelectAllAsync("inventory_transactions", "id", "id.asc", cancellationToken: cancellationToken);
+        var actualPending = await _client.SelectAllAsync("pending_movements", "id", "id.asc", cancellationToken: cancellationToken);
+        var actualRequests = await _client.SelectAllAsync("material_requests", "id", "id.asc", cancellationToken: cancellationToken);
+        var actualSettings = await _client.SelectAllAsync("warehouse_settings", "setting_key", "setting_key.asc", cancellationToken: cancellationToken);
         readBack["inventory_items"] = actualItems.Count;
         readBack["stock_balances"] = actualBalances.Count;
         readBack["inventory_transactions"] = actualTransactions.Count;
@@ -119,7 +139,7 @@ public sealed class WorkbookSupabaseMigrator
         static HashSet<string> Keys(JsonArray rows, string key) =>
             rows.Select(x => x?[key]?.GetValue<string>() ?? "").ToHashSet(StringComparer.Ordinal);
         static HashSet<string> BalanceKeys(JsonArray rows) =>
-            rows.Select(x => (x?["item_id"]?.GetValue<string>() ?? "") + "\\0" +
+            rows.Select(x => (x?["item_id"]?.GetValue<string>() ?? "") + "\\u001F" +
                              (x?["warehouse"]?.GetValue<string>() ?? "")).ToHashSet(StringComparer.Ordinal);
 
         var expectedSkus = state.Products.ToDictionary(x => x.Id, x => x.Sku, StringComparer.Ordinal);
