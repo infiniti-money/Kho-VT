@@ -9,8 +9,13 @@ namespace HisaWarehouse.Services;
 public sealed class ZaloBotCommandRouter
 {
     private readonly ZaloBotAccessPolicy _access;
+    private readonly ZaloBotLearningService? _learning;
 
-    public ZaloBotCommandRouter(ZaloBotAccessPolicy access) => _access = access;
+    public ZaloBotCommandRouter(ZaloBotAccessPolicy access, ZaloBotLearningService? learning = null)
+    {
+        _access = access;
+        _learning = learning;
+    }
 
     public string Handle(string senderId, string command, InventoryState state, string chatType = "PRIVATE")
     {
@@ -32,7 +37,12 @@ public sealed class ZaloBotCommandRouter
             "xuat" => ZaloKhoPermission.IssueStock,
             _ => ZaloKhoPermission.None
         };
-        if (required == ZaloKhoPermission.None) return Help();
+        if (required == ZaloKhoPermission.None)
+        {
+            if (!_access.IsAllowed(senderId, ZaloKhoPermission.ReadInventory))
+                return "Bạn chưa được cấp quyền tra cứu trợ lý Kho-VT.";
+            return _learning?.TryAnswer(command) ?? Help();
+        }
         if (!_access.IsAllowed(senderId, required)) return "Bạn chưa được cấp quyền cho thao tác này.";
 
         return verb switch
