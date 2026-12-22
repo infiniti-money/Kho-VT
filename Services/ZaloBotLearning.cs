@@ -114,8 +114,10 @@ public sealed class ZaloBotLearningService
 
     public ZaloKnowledgeCandidate Propose(
         ZaloKnowledgeSource source, string question, string answer, string createdBy,
-        string evidenceForFingerprint)
+        string evidenceForFingerprint, ZaloBotAccessPolicy accessPolicy, string actorId)
     {
+        if (!accessPolicy.IsAllowed(actorId, ZaloKhoPermission.TrainKnowledge))
+            throw new UnauthorizedAccessException("Cần quyền TrainKnowledge để đề xuất kiến thức.");
         question = NormalizeContent(question, 500, nameof(question));
         answer = NormalizeContent(answer, 2000, nameof(answer));
         createdBy = NormalizeContent(createdBy, 128, nameof(createdBy));
@@ -129,8 +131,8 @@ public sealed class ZaloBotLearningService
 
         // Excel and reports may teach stable structure/interpretation only.
         // Numeric balances, quantities, prices and dated facts stay live in kho.xlsx.
-        if (source is ZaloKnowledgeSource.Excel or ZaloKnowledgeSource.Report &&
-            Regex.IsMatch(question + " " + answer, @"\\d|[₫$€]|%", RegexOptions.CultureInvariant))
+        if ((source is ZaloKnowledgeSource.Excel or ZaloKnowledgeSource.Report) &&
+            Regex.IsMatch(question + " " + answer, @"\d|[₫$€]|%", RegexOptions.CultureInvariant))
             throw new InvalidOperationException("Không được lưu số dư, số lượng, giá trị hoặc số liệu báo cáo vào bộ nhớ chatbot; hãy truy vấn trực tiếp kho.xlsx.");
 
         var sensitivity = source is ZaloKnowledgeSource.Procedure or ZaloKnowledgeSource.Excel ||
@@ -164,9 +166,10 @@ public sealed class ZaloBotLearningService
         return candidate;
     }
 
-    public bool Review(string candidateId, bool approve, string reviewer, bool hasApprovalPermission)
+    public bool Review(string candidateId, bool approve, string reviewer,
+        string reviewerId, ZaloBotAccessPolicy accessPolicy)
     {
-        if (!hasApprovalPermission)
+        if (!accessPolicy.IsAllowed(reviewerId, ZaloKhoPermission.ApproveKnowledge))
             throw new UnauthorizedAccessException("Cần quyền ApproveKnowledge để duyệt kiến thức nghiệp vụ.");
         reviewer = NormalizeContent(reviewer, 128, nameof(reviewer));
         var current = _store.Load();
@@ -204,9 +207,9 @@ public sealed class ZaloBotLearningService
 
     private static string SanitizeConversationText(string value)
     {
-        value = Regex.Replace(value, @"[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}", "[email]", RegexOptions.IgnoreCase);
-        value = Regex.Replace(value, @"(?<!\\d)(?:\\+?84|0)\\d{8,10}(?!\\d)", "[phone]");
-        value = Regex.Replace(value, @"(?i)(token|api[_ -]?key|mật khẩu|mat khau)\\s*[:=]\\s*\\S+", "$1=[redacted]");
+        value = Regex.Replace(value, @"[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}", "[email]", RegexOptions.IgnoreCase);
+        value = Regex.Replace(value, @"(?<!\d)(?:\+?84|0)\d{8,10}(?!\d)", "[phone]");
+        value = Regex.Replace(value, @"(?i)(token|api[_ -]?key|mật khẩu|mat khau)\s*[:=]\s*\S+", "$1=[redacted]");
         return value;
     }
 
