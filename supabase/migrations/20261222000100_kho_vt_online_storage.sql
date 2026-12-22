@@ -217,6 +217,12 @@ begin
     if jsonb_typeof(p_balance_deltas) <> 'array' then
         raise exception 'balance_deltas_must_be_array' using errcode = '22023';
     end if;
+    if jsonb_array_length(p_balance_deltas) = 0 then
+        raise exception 'at_least_one_balance_delta_required' using errcode = '22023';
+    end if;
+    if coalesce((p_transaction->>'affects_stock')::boolean, true) is false then
+        raise exception 'non_stock_transaction_cannot_use_inventory_posting' using errcode = '22023';
+    end if;
 
     -- The transaction primary key is the idempotency key. A retry after a
     -- network timeout returns duplicate=true and never applies stock twice.
