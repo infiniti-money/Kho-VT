@@ -89,32 +89,34 @@ public static class WorkbookStateStore
                         throw new IOException("kho.xlsx đã thay đổi kể từ lần đọc gần nhất. Hãy đồng bộ lại trước khi lưu.");
                     var parts = PrepareParts(originalZip, json);
                     using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    using (var resultZip = new ZipArchive(output, ZipArchiveMode.Create, true))
                     {
-                        foreach (var entry in originalZip.Entries)
+                        using (var resultZip = new ZipArchive(output, ZipArchiveMode.Create, true))
                         {
-                            if (parts.Remove(entry.FullName, out var replacement))
+                            foreach (var entry in originalZip.Entries)
                             {
-                                WriteEntry(resultZip, entry, replacement);
+                                if (parts.Remove(entry.FullName, out var replacement))
+                                {
+                                    WriteEntry(resultZip, entry, replacement);
+                                }
+                                else
+                                {
+                                    var copy = resultZip.CreateEntry(entry.FullName, CompressionLevel.Optimal);
+                                    copy.LastWriteTime = entry.LastWriteTime;
+                                    copy.ExternalAttributes = entry.ExternalAttributes;
+                                    using var target = copy.Open();
+                                    using var input = entry.Open();
+                                    input.CopyTo(target);
+                                }
                             }
-                            else
+                            foreach (var part in parts)
                             {
-                                var copy = resultZip.CreateEntry(entry.FullName, CompressionLevel.Optimal);
-                                copy.LastWriteTime = entry.LastWriteTime;
-                                copy.ExternalAttributes = entry.ExternalAttributes;
-                                using var target = copy.Open();
-                                using var input = entry.Open();
-                                input.CopyTo(target);
+                                var entry = resultZip.CreateEntry(part.Key, CompressionLevel.Optimal);
+                                using var target = entry.Open();
+                                part.Value.Save(target, SaveOptions.DisableFormatting);
                             }
                         }
-                        foreach (var part in parts)
-                        {
-                            var entry = resultZip.CreateEntry(part.Key, CompressionLevel.Optimal);
-                            using var target = entry.Open();
-                            part.Value.Save(target, SaveOptions.DisableFormatting);
-                        }
+                        output.Flush(true);
                     }
-                    output.Flush(true);
                 }
 
                 // Verify the staged workbook is readable and all original non-state
