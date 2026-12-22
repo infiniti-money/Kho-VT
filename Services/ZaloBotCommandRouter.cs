@@ -10,11 +10,36 @@ public sealed class ZaloBotCommandRouter
 {
     private readonly ZaloBotAccessPolicy _access;
     private readonly ZaloBotLearningService? _learning;
+    private readonly ZaloAiSupervisor? _supervisor;
 
-    public ZaloBotCommandRouter(ZaloBotAccessPolicy access, ZaloBotLearningService? learning = null)
+    public ZaloBotCommandRouter(ZaloBotAccessPolicy access, ZaloBotLearningService? learning = null,
+        ZaloAiSupervisor? supervisor = null)
     {
         _access = access;
         _learning = learning;
+        _supervisor = supervisor;
+    }
+
+    /// <summary>Asynchronous natural-language entry point; command handling remains unchanged.</summary>
+    public async Task<string> HandleAsync(string senderId, string command, InventoryState state,
+        string chatType = "PRIVATE", CancellationToken cancellationToken = default)
+    {
+        if (!string.Equals(chatType, "PRIVATE", StringComparison.OrdinalIgnoreCase))
+            return "Kho-VT Bot chỉ xử lý tin nhắn riêng tư; không chấp nhận lệnh từ nhóm.";
+
+        var first = command.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault()?.TrimStart('/').ToLowerInvariant() ?? string.Empty;
+        var knownCommands = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        { "start", "help", "trogiup", "ton", "tonkho", "tim", "vat_tu", "lichsu",
+          "yeucau", "taoyeucau", "duyet", "nhap", "xuat" };
+        if (knownCommands.Contains(first) || _supervisor is null)
+            return Handle(senderId, command, state, chatType);
+
+        if (!_access.IsAllowed(senderId, ZaloKhoPermission.ReadInventory))
+            return "Bạn chưa được cấp quyền sử dụng trợ lý Kho-VT.";
+        var result = await _supervisor.AskAsync(command, senderId, _access, cancellationToken)
+            .ConfigureAwait(false);
+        return result.Answer;
     }
 
     public string Handle(string senderId, string command, InventoryState state, string chatType = "PRIVATE")
