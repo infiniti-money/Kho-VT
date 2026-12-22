@@ -914,7 +914,7 @@ public partial class MainWindow : Window
     private async Task ApplyExcelSyncAsync(PrimaryWorkbookReconciler.Preview proposal)
     {
         Interlocked.Increment(ref _activeExcelCommits);
-        var before = InventoryStore.SerializeBackup(State);
+        var before = JsonSerializer.Serialize(State);
         try
         {
             PrimaryWorkbookReconciler.Apply(proposal, State);
