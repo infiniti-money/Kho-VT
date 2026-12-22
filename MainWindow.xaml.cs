@@ -892,35 +892,32 @@ public partial class MainWindow : Window
     private async Task ApplyExcelSyncAsync(PrimaryWorkbookReconciler.Preview proposal)
     {
         Interlocked.Increment(ref _activeExcelCommits);
-        string? backup = null;
+        InventoryState? rollbackState = null;
         var persisted = false;
         try
         {
-            // A locally retained JSON recovery point precedes every cache reconciliation.
-            var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "HISA", "QuanLyKho", "SyncBackups");
-            Directory.CreateDirectory(folder);
-            backup = Path.Combine(folder, "BeforeExcelSync-" + DateTime.Now.ToString("yyyyMMdd-HHmmssfff") + ".json");
-            await File.WriteAllTextAsync(backup, InventoryStore.SerializeBackup(State));
+            // Keep a transient in-memory rollback snapshot; kho.xlsx remains the
+            // only durable business-data store.
+            rollbackState = JsonSerializer.Deserialize<InventoryState>(
+                InventoryStore.SerializeBackup(State),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
             PrimaryWorkbookReconciler.Apply(proposal, State);
             if (!await PersistAsync(false))
-                throw new IOException("Không lưu được dữ liệu mới trên máy; giữ bản sao lưu tại " + backup);
+                throw new IOException("Không lưu được trạng thái đối chiếu vào kho.xlsx.");
             persisted = true;
             RenderAll();
             ShowToast($"Đã đồng bộ {proposal.Stocks.Count:N0} mã và {proposal.Transactions.Count:N0} dòng Excel. Không cộng số tồn hai lần.");
         }
         catch (Exception ex)
         {
-            // Apply mutates the in-memory model before WebView2 confirms its
-            // durable save. Roll back that model on failure, so a later save
-            // cannot silently commit a failed reconciliation.
+            // Apply mutates the in-memory model before the workbook commit. Restore
+            // the transient snapshot if the atomic write did not complete.
             string rollbackError = "";
-            if (!persisted && backup is not null && File.Exists(backup))
+            if (!persisted && rollbackState is not null)
             {
                 try
                 {
-                    _state = InventoryStore.ReadBackup(backup)
-                        ?? throw new InvalidDataException("Bản sao lưu trạng thái HISA không hợp lệ.");
+                    _state = rollbackState;
                     RenderAll();
                 }
                 catch (Exception restoreEx)
