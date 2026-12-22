@@ -58,7 +58,7 @@ try
     var loaded = WorkbookStateStore.Read(path) ?? throw new Exception("Embedded state was not found.");
     if (loaded.State.Products.Count != 1 || loaded.State.Products[0].Sku != "VT-001" ||
         loaded.State.Products[0].WarehouseStocks["Kho phụ"] != 2 ||
-        loaded.State.PendingMovements.Count != 1 || loaded.State.Categories.Count != 2)
+        loaded.State.PendingMovements.Count != 1 || !loaded.State.Categories.Contains("Điện") || !loaded.State.Categories.Contains("Cơ khí"))
         throw new Exception("State round-trip changed business data.");
     checks++;
     Console.WriteLine("OK complete state round-trip in kho.xlsx");
