@@ -149,7 +149,9 @@ public sealed class WorkbookSupabaseMigrator
         else
         {
             var status = existingRuns[0]?["status"]?.GetValue<string>();
-            if (status is not ("importing" or "verified"))
+            if (status == "verified")
+                throw new InvalidOperationException("Fingerprint này đã được import và xác minh thành công. Từ chối chạy lại để tránh ghi đè dữ liệu PostgreSQL đã phát sinh sau migration.");
+            if (status != "importing")
                 throw new InvalidOperationException("Migration run cùng fingerprint đang ở trạng thái không thể tiếp tục: " + status);
         }
 
