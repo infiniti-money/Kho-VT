@@ -122,7 +122,7 @@ public sealed record ZaloAiSupervisorOptions(
 public sealed class ZaloAiSupervisor
 {
     private static readonly Regex SensitiveIntent = new(
-        @"\b(duyệt|duyet|phê duyệt|phe duyet|nhập kho|nhap kho|xuất kho|xuat kho|ghi nhận|ghi nhan|tạo phiếu|tao phieu|sửa tồn|sua ton|điều chỉnh tồn|dieu chinh ton|phân quyền|phan quyen|giá mua|gia mua|đơn giá|don gia|công nợ|cong no)\b",
+        @"\b(duyệt|duyet|phê duyệt|phe duyet|nhập|nhap|xuất|xuat|ghi nhận|ghi nhan|tạo\s+(?:phiếu|yêu cầu)|tao\s+(?:phieu|yeu cau)|xác nhận|xac nhan|hủy phiếu|huy phieu|xóa phiếu|xoa phieu|đặt hàng|dat hang|sửa tồn|sua ton|điều chỉnh tồn|dieu chinh ton|phân quyền|phan quyen|giá mua|gia mua|đơn giá|don gia|công nợ|cong no|approve|receive stock|issue stock)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private readonly IZaloApprovedKnowledgeRetriever _knowledge;
