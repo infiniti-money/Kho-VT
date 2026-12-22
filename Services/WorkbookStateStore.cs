@@ -44,8 +44,10 @@ public static class WorkbookStateStore
         var rows = xml.Descendants(M + "row").OrderBy(x => (int?)x.Attribute("r") ?? 0).ToArray();
         if (CellText(rows.FirstOrDefault(), 1) != Header)
             throw new InvalidDataException("Phiên bản dữ liệu HISA trong workbook không được hỗ trợ.");
-        var json = string.Concat(rows.Skip(1).Select(row => CellText(row, 1)));
-        return json.Length == 0 ? null : json;
+        var encoded = string.Concat(rows.Skip(1).Select(row => CellText(row, 1)));
+        if (encoded.Length == 0) return null;
+        try { return Encoding.UTF8.GetString(Convert.FromBase64String(encoded)); }
+        catch (FormatException ex) { throw new InvalidDataException("Dữ liệu HISA trong kho.xlsx bị hỏng.", ex); }
     }
 
     public static void Write(string path, string json)
@@ -104,8 +106,9 @@ public static class WorkbookStateStore
                         new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml")));
                 }
 
-                var chunks = Enumerable.Range(0, (json.Length + ChunkLength - 1) / ChunkLength)
-                    .Select(i => json.Substring(i * ChunkLength, Math.Min(ChunkLength, json.Length - i * ChunkLength))).ToArray();
+                var encodedState = Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
+                var chunks = Enumerable.Range(0, (encodedState.Length + ChunkLength - 1) / ChunkLength)
+                    .Select(i => encodedState.Substring(i * ChunkLength, Math.Min(ChunkLength, encodedState.Length - i * ChunkLength))).ToArray();
                 var sheetData = new XElement(M + "sheetData");
                 sheetData.Add(Row(1, Header));
                 for (var i = 0; i < chunks.Length; i++) sheetData.Add(Row(i + 2, chunks[i]));
