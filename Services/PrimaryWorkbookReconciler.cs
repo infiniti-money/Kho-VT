@@ -214,7 +214,7 @@ public static class PrimaryWorkbookReconciler
     }
 
     public static string Fingerprint(string path) =>
-        WorkbookStateStore.ComputeFingerprint(path);
+        WorkbookFingerprint.Compute(path);
 
     private static string StateSignature(InventoryState state)
     {
