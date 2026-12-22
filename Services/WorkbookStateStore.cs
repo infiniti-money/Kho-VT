@@ -1,3 +1,4 @@
+using System.IO;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -336,7 +337,7 @@ public static class WorkbookStateStore
             .SingleOrDefault(x => (string?)x.Attribute("Id") == id)
             ?? throw new InvalidDataException("Không tìm thấy relationship của sheet dữ liệu HISA.");
         var target = (string?)rel.Attribute("Target") ?? "";
-        var path = new Uri(new Uri("https://internal/xl/workbook.xml"), target)
+        var path = new System.Uri(new System.Uri("https://internal/xl/workbook.xml"), target)
             .AbsolutePath.TrimStart('/');
         if (!path.StartsWith("xl/worksheets/", StringComparison.OrdinalIgnoreCase) ||
             zip.GetEntry(path) is null)
