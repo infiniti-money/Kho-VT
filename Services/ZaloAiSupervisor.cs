@@ -60,6 +60,54 @@ public sealed class ZaloLearningKnowledgeRetriever : IZaloApprovedKnowledgeRetri
     public string? FindApprovedAnswer(string question) => _learning.TryAnswer(question);
 }
 
+public interface IZaloAiSpecialist
+{
+    ZaloAiAgentRole Role { get; }
+    ZaloAiAgentFinding Analyze(string question, bool sensitiveIntent);
+}
+
+public sealed class ZaloConversationAnalyst : IZaloAiSpecialist
+{
+    public ZaloAiAgentRole Role => ZaloAiAgentRole.ConversationAnalyst;
+    public ZaloAiAgentFinding Analyze(string question, bool sensitiveIntent)
+    {
+        var enoughContext = question.Contains('?') ||
+            question.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > 3;
+        return new ZaloAiAgentFinding(Role,
+            enoughContext ? "Đã nhận diện câu hỏi và ý định hội thoại." : "Cần thêm ngữ cảnh để hiểu ý định.",
+            false);
+    }
+}
+
+public sealed class ZaloInventoryProcedureExpert : IZaloAiSpecialist
+{
+    public ZaloAiAgentRole Role => ZaloAiAgentRole.InventoryProcedureExpert;
+    public ZaloAiAgentFinding Analyze(string question, bool sensitiveIntent)
+    {
+        var procedure = Regex.IsMatch(question, @"\b(quy trình|quy trinh|hướng dẫn|huong dan|cách|cach)\b",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var summary = sensitiveIntent
+            ? "Phát hiện ý định nghiệp vụ nhạy cảm; không cấp quyền giao dịch."
+            : procedure ? "Câu hỏi thuộc nhóm hướng dẫn quy trình."
+            : "Không phát hiện yêu cầu thay đổi dữ liệu nghiệp vụ.";
+        return new ZaloAiAgentFinding(Role, summary, sensitiveIntent);
+    }
+}
+
+public sealed class ZaloKnowledgeCurator : IZaloAiSpecialist
+{
+    public ZaloAiAgentRole Role => ZaloAiAgentRole.KnowledgeCurator;
+    public ZaloAiAgentFinding Analyze(string question, bool sensitiveIntent) =>
+        new(Role, "Chỉ truy xuất kiến thức đã phát hành; không lưu dữ liệu động từ kho.xlsx.", false);
+}
+
+public sealed class ZaloQualityEvaluator : IZaloAiSpecialist
+{
+    public ZaloAiAgentRole Role => ZaloAiAgentRole.QualityEvaluator;
+    public ZaloAiAgentFinding Analyze(string question, bool sensitiveIntent) =>
+        new(Role, "Kiểm tra giới hạn nguồn, quyền và khả năng trả lời an toàn.", sensitiveIntent);
+}
+
 public sealed record ZaloAiSupervisorOptions(
     bool AllowExternalProvider = false,
     int MaximumQuestionLength = 1200,
@@ -80,6 +128,7 @@ public sealed class ZaloAiSupervisor
     private readonly IZaloApprovedKnowledgeRetriever _knowledge;
     private readonly IZaloAiCompletionProvider? _provider;
     private readonly ZaloAiSupervisorOptions _options;
+    private readonly IReadOnlyList<IZaloAiSpecialist> _specialists;
 
     public ZaloAiSupervisor(
         IZaloApprovedKnowledgeRetriever knowledge,
@@ -89,6 +138,11 @@ public sealed class ZaloAiSupervisor
         _knowledge = knowledge ?? throw new ArgumentNullException(nameof(knowledge));
         _provider = provider;
         _options = options ?? new ZaloAiSupervisorOptions();
+        _specialists = new IZaloAiSpecialist[]
+        {
+            new ZaloConversationAnalyst(), new ZaloInventoryProcedureExpert(),
+            new ZaloKnowledgeCurator(), new ZaloQualityEvaluator()
+        };
         if (_options.MaximumQuestionLength is < 32 or > 4000)
             throw new ArgumentOutOfRangeException(nameof(options), "Giới hạn câu hỏi phải từ 32 đến 4000 ký tự.");
         if (_options.MaximumProviderCallsPerRequest is < 0 or > 1)
@@ -156,24 +210,8 @@ public sealed class ZaloAiSupervisor
             findings, false, false, null);
     }
 
-    private static IReadOnlyList<ZaloAiAgentFinding> BuildSpecialistFindings(string question, bool sensitive)
-    {
-        var hasProcedure = Regex.IsMatch(question, @"\b(quy trình|quy trinh|hướng dẫn|huong dan|cách|cach)\b",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        var hasConversationIntent = question.Contains('?') || question.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length > 3;
-        return new[]
-        {
-            new ZaloAiAgentFinding(ZaloAiAgentRole.ConversationAnalyst,
-                hasConversationIntent ? "Đã nhận diện câu hỏi và ý định hội thoại." : "Cần thêm ngữ cảnh để hiểu ý định.", false),
-            new ZaloAiAgentFinding(ZaloAiAgentRole.InventoryProcedureExpert,
-                sensitive ? "Phát hiện ý định nghiệp vụ nhạy cảm; không cấp quyền giao dịch." :
-                    hasProcedure ? "Câu hỏi thuộc nhóm hướng dẫn quy trình." : "Không phát hiện yêu cầu thay đổi dữ liệu nghiệp vụ.", sensitive),
-            new ZaloAiAgentFinding(ZaloAiAgentRole.KnowledgeCurator,
-                "Chỉ truy xuất kiến thức đã phát hành; không lưu dữ liệu động từ kho.xlsx.", false),
-            new ZaloAiAgentFinding(ZaloAiAgentRole.QualityEvaluator,
-                "Kiểm tra giới hạn nguồn, quyền và khả năng trả lời an toàn.", sensitive)
-        };
-    }
+    private IReadOnlyList<ZaloAiAgentFinding> BuildSpecialistFindings(string question, bool sensitive) =>
+        _specialists.Select(specialist => specialist.Analyze(question, sensitive)).ToArray();
 
     private static string BuildSystemInstruction(IReadOnlyList<ZaloAiAgentFinding> findings)
     {
