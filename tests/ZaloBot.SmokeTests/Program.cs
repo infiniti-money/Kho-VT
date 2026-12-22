@@ -53,6 +53,8 @@ var sensitive = learning.Propose(ZaloKnowledgeSource.Procedure,
     "procedure-approve-001", policy, "user-trainer");
 Assert(knowledgeStore.Load().Pending.Any(x => x.Id == sensitive.Id),
     "Business-critical knowledge must remain pending.");
+Assert(learning.TryAnswer("Quy trình duyệt phiếu nhập kho như thế nào?") is null,
+    "Pending business-critical knowledge must not be visible to the bot.");
 var deniedReview = false;
 try { learning.Review(sensitive.Id, approve: true, reviewerId: "user-read", accessPolicy: policy); }
 catch (UnauthorizedAccessException) { deniedReview = true; }
@@ -76,6 +78,16 @@ var reportRejected = false;
 try { learning.Propose(ZaloKnowledgeSource.Report, "Tồn kho hôm nay?", "Tổng tồn là 250.", "report-250", policy, "user-trainer"); }
 catch (InvalidOperationException) { reportRejected = true; }
 Assert(reportRejected, "Report metrics must remain live in kho.xlsx.");
+var reportMethod = learning.Propose(ZaloKnowledgeSource.Report,
+    "Cách đọc chỉ số tổng hợp?",
+    "Đọc định nghĩa chỉ số và kỳ báo cáo trước khi so sánh.",
+    "report-methodology", policy, "user-trainer");
+Assert(knowledgeStore.Load().Published.Any(x => x.Id == reportMethod.Id),
+    "Stable report methodology should be eligible for automatic learning.");
+var unauthorizedTraining = false;
+try { learning.Propose(ZaloKnowledgeSource.Error, "Câu hỏi phổ thông?", "Cần hỏi lại.", "unauthorized-evidence", policy, "user-read"); }
+catch (UnauthorizedAccessException) { unauthorizedTraining = true; }
+Assert(unauthorizedTraining, "Read-only users must not submit training knowledge.");
 var conversation = learning.Propose(ZaloKnowledgeSource.Conversation,
     "Làm sao hỏi chatbot?",
     "Liên hệ admin qua admin@example.com hoặc số 0912345678.",
