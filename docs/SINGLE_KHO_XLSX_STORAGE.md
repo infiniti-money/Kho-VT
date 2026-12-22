@@ -31,7 +31,7 @@ Các sheet Excel gốc như `Danh mục`, `Nhập Xuất`, báo cáo, tìm kiế
 
 - Kiểm tra `.xlsx`, quyền ghi và file khóa Excel `~$kho.xlsx`.
 - Mở file với `FileShare.None` trong thời gian tạo snapshot.
-- So sánh fingerprint SHA-256 của các thành phần nghiệp vụ. Fingerprint loại trừ đúng sheet ẩn HISA và 3 metadata OOXML bắt buộc thay đổi khi thêm/cập nhật sheet ẩn; mọi sheet nghiệp vụ và tài nguyên còn lại vẫn được bao phủ.
+- So sánh fingerprint SHA-256 của các thành phần nghiệp vụ. Fingerprint bỏ sheet `_HISA_STATE`, loại quan hệ/override của sheet này và chuẩn hóa metadata tính toán của Excel; các metadata workbook khác, mọi sheet nghiệp vụ và tài nguyên còn lại vẫn được bao phủ.
 - Ghi vào file tạm cạnh workbook; xác minh JSON trong sheet ẩn đọc lại đúng.
 - Kiểm tra lại hash nguồn rồi thay thế nguyên tử bằng `File.Replace`.
 - Giữ tối đa 10 bản sao lưu `.bak` gần nhất. Backup chỉ là điểm phục hồi, không phải nguồn dữ liệu hoạt động.
