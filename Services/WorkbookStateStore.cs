@@ -48,7 +48,7 @@ public static class WorkbookStateStore
         var state = JsonSerializer.Deserialize<InventoryState>(json, JsonOptions)
             ?? throw new InvalidDataException("Không thể đọc dữ liệu HISA trong kho.xlsx.");
         Normalize(state);
-        return new Snapshot(state, ComputeFingerprint(path), false);
+        return new Snapshot(state, ComputeFingerprint(zip), false);
     }
 
     public static async Task<Snapshot> LoadOrCreateAsync(string workbookPath,
