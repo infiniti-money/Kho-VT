@@ -12,34 +12,38 @@ public sealed class ZaloBotCommandRouter
 
     public ZaloBotCommandRouter(ZaloBotAccessPolicy access) => _access = access;
 
-    public string Handle(string senderId, string command, InventoryState state)
+    public string Handle(string senderId, string command, InventoryState state, string chatType = "PRIVATE")
     {
-        if (!_access.IsAllowed(senderId, ZaloKhoPermission.ReadInventory))
-            return "Tài khoản Zalo này chưa được cấp quyền tra cứu Kho-VT. Liên hệ quản trị kho.";
+        if (!string.Equals(chatType, "PRIVATE", StringComparison.OrdinalIgnoreCase))
+            return "Kho-VT Bot chỉ xử lý tin nhắn riêng tư; không chấp nhận lệnh từ nhóm.";
 
         var parts = command.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0) return Help();
         var verb = parts[0].TrimStart('/').ToLowerInvariant();
         var query = parts.Length > 1 ? parts[1].Trim() : "";
 
+        if (verb is "start" or "help" or "trogiup") return Help();
+        var required = verb switch
+        {
+            "ton" or "tonkho" or "tim" or "vat_tu" or "lichsu" => ZaloKhoPermission.ReadInventory,
+            "yeucau" or "taoyeucau" => ZaloKhoPermission.CreateRequest,
+            "duyet" => ZaloKhoPermission.ApproveRequest,
+            "nhap" => ZaloKhoPermission.ReceiveStock,
+            "xuat" => ZaloKhoPermission.IssueStock,
+            _ => ZaloKhoPermission.None
+        };
+        if (required == ZaloKhoPermission.None) return Help();
+        if (!_access.IsAllowed(senderId, required)) return "Bạn chưa được cấp quyền cho thao tác này.";
+
         return verb switch
         {
-            "start" or "help" or "trogiup" => Help(),
             "ton" or "tonkho" => GetStock(state, query),
             "tim" or "vat_tu" => SearchItems(state, query),
             "lichsu" => GetHistory(state, query),
-            "yeucau" or "taoyeucau" => _access.IsAllowed(senderId, ZaloKhoPermission.CreateRequest)
-                ? "Đã nhận lệnh tạo yêu cầu. Để tránh ghi nhầm dữ liệu, hãy hoàn tất phiếu trong Kho-VT trên máy tính. Bot chưa tạo hoặc duyệt phiếu."
-                : "Bạn chưa được cấp quyền tạo yêu cầu vật tư.",
-            "duyet" => _access.IsAllowed(senderId, ZaloKhoPermission.ApproveRequest)
-                ? "Tài khoản có quyền duyệt. Tuy nhiên bot không tự duyệt qua tin nhắn; hãy mở phiếu trong Kho-VT và xác nhận trực tiếp."
-                : "Bạn chưa được cấp quyền duyệt yêu cầu.",
-            "nhap" => _access.IsAllowed(senderId, ZaloKhoPermission.ReceiveStock)
-                ? "Tài khoản có quyền nhập kho. Bot không tự ghi nhận nhập kho; cần mở phiếu trên Kho-VT và xác nhận trực tiếp."
-                : "Bạn chưa được cấp quyền nhập kho.",
-            "xuat" => _access.IsAllowed(senderId, ZaloKhoPermission.IssueStock)
-                ? "Tài khoản có quyền xuất kho. Bot không tự ghi nhận xuất kho; cần mở phiếu trên Kho-VT và xác nhận trực tiếp."
-                : "Bạn chưa được cấp quyền xuất kho.",
+            "yeucau" or "taoyeucau" => "Bạn có quyền tạo yêu cầu vật tư. Hãy hoàn tất phiếu trong Kho-VT trên máy tính; bot chưa tạo hoặc ghi phiếu.",
+            "duyet" => "Bạn có quyền duyệt yêu cầu. Hãy mở phiếu trong Kho-VT và xác nhận trực tiếp; bot không tự duyệt qua tin nhắn.",
+            "nhap" => "Bạn có quyền nhập kho. Hãy mở phiếu trên Kho-VT và xác nhận trực tiếp; bot không tự ghi nhận nhập kho.",
+            "xuat" => "Bạn có quyền xuất kho. Hãy mở phiếu trên Kho-VT và xác nhận trực tiếp; bot không tự ghi nhận xuất kho.",
             _ => Help()
         };
     }
