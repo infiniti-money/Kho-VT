@@ -925,6 +925,7 @@ public partial class MainWindow : Window
             _workbookHash = WorkbookStateStore.ComputeFingerprint(State.PrimaryExcelPath);
             if (!await PersistAsync(false))
                 throw new IOException("Không lưu được trạng thái đồng bộ vào kho.xlsx. Bản sao lưu workbook tự động đã được giữ nếu giao dịch ghi bắt đầu.");
+            WorkbookPathLocator.Remember(State.PrimaryExcelPath);
             RenderAll();
             ShowToast($"Đã đồng bộ {proposal.Stocks.Count:N0} mã và {proposal.Transactions.Count:N0} dòng Excel. Không cộng số tồn hai lần.");
         }
