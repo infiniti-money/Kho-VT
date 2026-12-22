@@ -37,7 +37,7 @@ Tài liệu chính thức:
 - Không lưu token trong Git, workbook, localStorage, file JSON rõ, log hoặc thông báo lỗi.
 - Token được đặt trong URL theo giao thức Bot API nên không được ghi lại URL request hoặc bật HTTP request logging.
 - Danh sách người dùng theo ID Zalo; không dùng tên hiển thị để cấp quyền.
-- Không có grant thì từ chối mọi yêu cầu. Quyền tách riêng: ReadInventory, CreateRequest, ApproveRequest, ReceiveStock, IssueStock, ManageAccess.
+- Không có grant thì từ chối mọi yêu cầu. Quyền tách riêng: ReadInventory, CreateRequest, ApproveRequest, ReceiveStock, IssueStock, ManageAccess, TrainKnowledge, ApproveKnowledge.
 - Tin nhắn nhóm không được dùng để phê duyệt hoặc ghi giao dịch; chỉ chấp nhận private chat ở lớp tích hợp khi hoàn thiện.
 - Tin nhắn không phải văn bản, người gửi lạ và lệnh không rõ đều bị từ chối an toàn.
 - Cần cơ chế chống phát lại theo message_id trước khi bật nhận lệnh production.
@@ -93,13 +93,15 @@ Tài liệu chính thức:
 Đã thêm lớp API client, lớp bảo vệ DPAPI, mô hình quyền deny-by-default, router tra cứu và lõi học kiến thức chế độ B (tự phát hành General, chờ duyệt BusinessCritical, lưu DPAPI, cách ly dữ liệu workbook). Smoke tests đã được mở rộng nhưng chưa có kết quả CI xác nhận. Đây vẫn là nền tảng tích hợp, **chưa phải kết nối đang hoạt động**: chưa có UI quản trị để nhập token/cấp quyền, chưa gắn polling/webhook vào vòng đời MainWindow, chưa có hàng đợi lệnh hai chiều, chưa có giao dịch xác nhận hai bước hoặc kiểm thử Zalo thật.
 
 Trước khi bật production cần hoàn thiện:
-1. UI cấu hình Bot Token (chỉ nhập vào SecureStore), kiểm tra `getMe`, quản lý grant theo Zalo user ID.
-2. Webhook HTTPS cho production (hoặc polling chỉ để thử nghiệm); webhook phải kiểm tra `X-Bot-Api-Secret-Token` bằng so sánh constant-time. Không bật webhook và polling cùng lúc.
-3. Queue sự kiện bền vững/chống trùng theo message_id, retry có giới hạn và audit log không chứa token/nội dung nhạy cảm.
-4. Gắn router vào trạng thái workbook đang mở; đọc dữ liệu mới nhất từ `kho.xlsx` và áp dụng reconciliation có preview. Mọi ghi phải đi qua luồng UI hiện hữu và writer của workbook; không ghi từ cloud worker trực tiếp.\n5. Xây hàng đợi lệnh hai chiều có mã yêu cầu, trạng thái draft/confirmed/committed/rejected, người tạo, người xác nhận và idempotency key. Bot chỉ tạo draft; người có quyền xác nhận trong Kho-VT trước khi ghi.\n6. Sau commit, đọc lại workbook, kiểm tra fingerprint và dữ liệu ghi thực tế; trả kết quả cho đúng chat người tạo.
-5. Luồng yêu cầu: tạo bản nháp → xem lại chi tiết → người có quyền xác nhận → ghi đúng sheet/cột có sẵn trong `kho.xlsx`.
-6. Luồng duyệt/nhập/xuất: xác thực lại người thực hiện, hiển thị đầy đủ SKU/số lượng/kho/phiếu, xác nhận trong ứng dụng, kiểm tra fingerprint workbook và ghi nguyên tử; tin nhắn Zalo không phải xác nhận cuối cùng.
-7. Smoke tests: token sai, ID lạ, quyền chéo, nhóm chat, event trùng, workbook khóa/thay đổi, timeout API, lỗi mạng, retry, restart và rollback.
+1. UI cấu hình Bot Token (chỉ nhập vào SecureStore), kiểm tra `getMe`, quản lý grant theo Zalo user ID và giao diện quản lý kiến thức.
+2. Adapter AI/provider (nếu cần sinh ngôn ngữ tự nhiên), cùng pipeline đề xuất có nguồn và kiểm thử chống prompt injection.
+3. Webhook HTTPS cho production (hoặc polling chỉ để thử nghiệm); webhook phải kiểm tra `X-Bot-Api-Secret-Token` bằng so sánh constant-time. Không bật webhook và polling cùng lúc.
+4. Queue sự kiện bền vững/chống trùng theo message_id, retry có giới hạn và audit log không chứa token/nội dung nhạy cảm.
+5. Gắn router và learning service vào vòng đời MainWindow; thu thập nguồn hội thoại/lỗi, đọc cấu trúc Excel và phương pháp báo cáo có lọc dữ liệu.
+6. Gắn router vào trạng thái workbook đang mở; đọc dữ liệu mới nhất từ `kho.xlsx` và áp dụng reconciliation có preview. Mọi ghi phải đi qua luồng UI hiện hữu và writer của workbook; không ghi từ cloud worker trực tiếp.
+7. Xây hàng đợi lệnh hai chiều có mã yêu cầu, trạng thái draft/confirmed/committed/rejected, người tạo, người xác nhận và idempotency key. Bot chỉ tạo draft; người có quyền xác nhận trong Kho-VT trước khi ghi.
+8. Sau commit, đọc lại workbook, kiểm tra fingerprint và dữ liệu ghi thực tế; trả kết quả cho đúng chat người tạo.
+9. Smoke tests thực thi trên Windows: token sai, ID lạ, quyền chéo, nhóm chat, event trùng, workbook khóa/thay đổi, timeout API, lỗi mạng, retry, restart và rollback.
 
 ## Giới hạn hiện tại
 
