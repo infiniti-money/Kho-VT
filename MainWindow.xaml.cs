@@ -2068,7 +2068,12 @@ public partial class MainWindow : Window
             var destination = Path.GetFullPath(dialog.FileName);
             if (source.Equals(destination, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("Tệp sao lưu phải khác file kho.xlsx đang sử dụng.");
-            File.Copy(source, destination, overwrite: false);
+            using var snapshot = ExcelReadSnapshot.Capture(source);
+            using (var output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                snapshot.CopyTo(output);
+                output.Flush(true);
+            }
             ShowToast("Đã sao lưu toàn bộ dữ liệu vào một workbook Excel.");
         }
         catch (Exception ex) { ShowToast("Không xuất được bản sao lưu: " + ex.Message); }
@@ -2105,7 +2110,12 @@ public partial class MainWindow : Window
             var backup = destination + ".before-restore-" + DateTime.UtcNow.ToString("yyyyMMddHHmmssfff") + ".bak";
             try
             {
-                File.Copy(source, staged, overwrite: false);
+                using (var snapshot = ExcelReadSnapshot.Capture(source))
+                using (var output = new FileStream(staged, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    snapshot.CopyTo(output);
+                    output.Flush(true);
+                }
                 File.Replace(staged, destination, backup, ignoreMetadataErrors: false);
             }
             finally { if (File.Exists(staged)) File.Delete(staged); }
