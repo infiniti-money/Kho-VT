@@ -135,6 +135,7 @@ public static class WorkbookStateStore
                     if (!SHA256.HashData(finalSource).SequenceEqual(originalHash))
                         throw new IOException("kho.xlsx bị thay đổi trong khi chuẩn bị ghi. Đã hủy để tránh mất dữ liệu.");
                 File.Replace(staged, path, backup, ignoreMetadataErrors: false);
+                PruneBackups(path, keep: 10);
                 return ComputeFingerprint(path);
             }
             finally
@@ -143,6 +144,19 @@ public static class WorkbookStateStore
             }
         }
         finally { Gate.Release(); }
+    }
+
+    private static void PruneBackups(string workbookPath, int keep)
+    {
+        var directory = Path.GetDirectoryName(workbookPath)!;
+        var prefix = Path.GetFileName(workbookPath) + ".HISA-backup-";
+        foreach (var old in Directory.EnumerateFiles(directory, prefix + "*.bak")
+                     .OrderByDescending(File.GetLastWriteTimeUtc).Skip(keep))
+        {
+            try { File.Delete(old); }
+            catch (IOException) { /* A retained backup may be open; leave it untouched. */ }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     private static InventoryState CreateFromWorkbook(string path)
