@@ -65,6 +65,27 @@ public sealed class SupabaseWarehouseClient : IDisposable
         return JsonNode.Parse(body) as JsonArray ?? [];
     }
 
+    public async Task<JsonArray> SelectAllAsync(string table, string columns, int pageSize = 1000,
+        CancellationToken cancellationToken = default)
+    {
+        if (pageSize is < 1 or > 5000) throw new ArgumentOutOfRangeException(nameof(pageSize));
+        var all = new JsonArray();
+        for (var offset = 0; ; offset += pageSize)
+        {
+            await EnsureSessionAsync(cancellationToken);
+            using var request = CreateRequest(HttpMethod.Get,
+                "/rest/v1/" + SafeTable(table) + "?select=" + Uri.EscapeDataString(columns));
+            request.Headers.Range = new RangeHeaderValue(offset, offset + pageSize - 1);
+            using var response = await _http.SendAsync(request, cancellationToken);
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            EnsureSuccess(response.StatusCode, body);
+            var page = JsonNode.Parse(body) as JsonArray ?? [];
+            foreach (var row in page) all.Add(row?.DeepClone());
+            if (page.Count < pageSize) break;
+        }
+        return all;
+    }
+
     public async Task UpsertAsync(string table, JsonArray rows, string conflictColumns,
         CancellationToken cancellationToken = default)
     {
