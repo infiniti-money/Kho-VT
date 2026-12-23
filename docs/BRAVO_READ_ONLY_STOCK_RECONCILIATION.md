@@ -1,21 +1,21 @@
-# Kết nối Bravo chỉ đọc — Đối chiếu tồn kho
+# Đối chiếu Bravo chỉ đọc bằng Excel — Tồn kho theo vật tư và kho
 
 ## 1. Quyết định đã chốt
 
-Kho-VT kết nối Bravo qua **API Bravo** với mục đích duy nhất là lấy số liệu tham chiếu để đối chiếu tồn kho.
+Kho-VT sử dụng **file Excel xuất thủ công từ Bravo hàng tuần** với mục đích duy nhất là lấy số liệu tham chiếu để đối chiếu tồn kho.
 
 - Kho-VT tiếp tục là hệ thống ghi nhận số liệu thực tế phát sinh tại kho.
 - Bravo là nguồn dữ liệu tham chiếu độc lập.
 - Phạm vi phiên bản đầu: tồn kho theo **mã vật tư + mã kho**.
-- Kết nối Bravo chỉ có quyền đọc. Không tạo, sửa, xóa chứng từ hoặc số dư trên Bravo.
+- File Excel Bravo được mở chỉ đọc; không tạo, sửa, xóa chứng từ hoặc số dư trên Bravo. Không cần API hay credential Bravo.
 - Không tự động ghi số liệu Bravo vào Kho-VT; không tự điều chỉnh tồn Kho-VT theo kết quả so sánh.
-- Không hợp nhất hai database và không dùng số liệu Bravo làm nguồn tồn thực tế.
+- Không hợp nhất hai database và không dùng số liệu Bravo làm nguồn tồn thực tế. Mỗi file tạo một snapshot lịch sử độc lập.
 
 ## 2. Luồng dữ liệu
 
 ```mermaid
 flowchart LR
-  A[Bravo API<br/>Read-only] --> B[Bravo API Adapter]
+  A[Bravo Excel<br/>Read-only] --> B[Excel Import Adapter]
   B --> C[Validate + Normalize]
   C --> D[Snapshot tham chiếu Bravo]
   E[Kho-VT PostgreSQL<br/>Số liệu thực tế] --> F[Reconciliation Service]
@@ -63,7 +63,7 @@ Phải hiển thị riêng các trường hợp chỉ có ở Kho-VT, chỉ có 
 Mỗi lần đối chiếu tạo một run riêng, tối thiểu lưu:
 
 - ID lần chạy, trạng thái, người khởi chạy, thời gian bắt đầu/kết thúc.
-- Bravo API endpoint/profile (không lưu secret), tham số truy vấn và thời điểm dữ liệu nguồn.
+- Tên file, đường dẫn nguồn, SHA-256, thời điểm nhập và thời điểm file được cập nhật.
 - Tổng số dòng nhận được, số dòng hợp lệ, số dòng lỗi, số khóa trùng.
 - Phiên bản mapping mã vật tư/kho.
 - Snapshot số dư Kho-VT được dùng trong lần đối chiếu.
@@ -97,29 +97,25 @@ Mục **Đối chiếu Bravo** gồm:
 
 Không cung cấp nút “Đồng bộ tồn”, “Ghi sang Bravo” hoặc tự động sửa số dư. Nếu cần điều chỉnh nghiệp vụ Kho-VT, người dùng phải thực hiện quy trình nhập/xuất/kiểm kê riêng có xác nhận và audit.
 
-## 8. Điều kiện để triển khai adapter API thật
+## 8. Quy trình nhập file hàng tuần
 
-Chưa thể triển khai lời gọi API thực tế hoặc kiểm thử live khi chưa có tài liệu endpoint và cấu hình môi trường Bravo. Cần xác nhận:
-
-- Phiên bản/nhà cung cấp Bravo và tài liệu API đúng phiên bản.
-- Base URL môi trường test và production.
-- Cơ chế xác thực, cách cấp credential read-only và thời hạn token.
-- Endpoint lấy tồn kho, tham số lọc, schema response và phân trang.
-- Mã vật tư, mã kho, đơn vị tính và quy ước số lượng.
-- Quy tắc thời điểm snapshot, múi giờ và cách xử lý dữ liệu đang hạch toán/chưa hạch toán.
-- Rate limit, timeout và chính sách IP allowlist (nếu có).
-
-Không yêu cầu gửi password, token hoặc API secret qua chat. Chỉ cung cấp tài liệu API đã loại bỏ bí mật, URL môi trường không chứa credential và tên trường/schema mẫu đã ẩn dữ liệu nhạy cảm.
+- Người dùng chọn thư mục chứa file Excel xuất từ Bravo.
+- Ứng dụng quét `.xlsx`/`.xlsm`, loại file lock `~$` và nhận diện file đã nhập bằng SHA-256.
+- File mới được nhập theo xác nhận của người dùng; mỗi file tạo snapshot riêng, không ghi đè lịch sử.
+- Header cần có mã vật tư, mã kho và số lượng tồn; tên vật tư/đơn vị tính là trường bổ sung. Tên cột được chuẩn hóa không phân biệt dấu và hoa thường.
+- Ghép chính xác theo `(mã vật tư, mã kho)`. Không tự ghép gần đúng.
+- Lịch sử được lưu tại LocalAppData của người dùng, kèm SHA-256 và toàn bộ kết quả đối chiếu.
+- File Bravo chỉ được đọc. Không sửa file nguồn, không ghi dữ liệu Bravo vào bảng nghiệp vụ Kho-VT.
 
 ## 9. Tiêu chí nghiệm thu
 
-- [ ] Credential được xác minh là read-only.
-- [ ] Không có code path POST/PUT/PATCH/DELETE tới Bravo.
-- [ ] Đọc đủ dữ liệu qua phân trang và phát hiện dữ liệu trùng/thiếu.
+- [ ] File Excel Bravo được đọc chỉ đọc, không sửa file nguồn.
+- [ ] Không có kết nối ghi hoặc API call tới Bravo.
+- [ ] Phát hiện file trùng bằng SHA-256 và phát hiện mã vật tư/mã kho trùng trong cùng file.
 - [ ] Mapping mã vật tư + mã kho có phiên bản, audit và phê duyệt.
 - [ ] So sánh đúng theo từng cặp mã vật tư/kho.
 - [ ] Kiểm thử số dương, số âm, số thập phân, số 0, mã chỉ có một bên và sai đơn vị.
-- [ ] Snapshot Kho-VT và Bravo hiển thị thời điểm rõ ràng.
+- [ ] Snapshot Kho-VT và Bravo hiển thị thời điểm rõ ràng; lịch sử các tuần được giữ độc lập.
 - [ ] API lỗi/timeout/partial response không bị đánh dấu thành công.
 - [ ] Không có thao tác ghi ngược Bravo hoặc tự sửa số liệu Kho-VT.
 - [ ] Có kiểm thử bảo mật, phân quyền, log redaction và kiểm thử dữ liệu lớn.
