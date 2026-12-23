@@ -805,6 +805,18 @@ public partial class MainWindow : Window
 
     private void NavCatalogs_Click(object sender, RoutedEventArgs e) =>
         RequestRootNavigation(() => _ = OpenCatalogsAsync());
+    private void OpenBravoReconciliation_Click(object sender, RoutedEventArgs e)
+    {
+        if (_state is null)
+        {
+            MessageBox.Show(this, "Dữ liệu Kho-VT chưa sẵn sàng.", "Đối chiếu Bravo",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var dialog = new BravoReconciliationWindow(_state) { Owner = this };
+        dialog.ShowDialog();
+    }
+
     private void NavReports_Click(object sender, RoutedEventArgs e) =>
         RequestRootNavigation(() => NavigateTo("reports"));
     private void NavSoftwareInfo_Click(object sender, RoutedEventArgs e) =>
