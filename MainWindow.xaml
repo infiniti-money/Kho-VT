@@ -248,6 +248,9 @@
                         <Button Click="NavReplenishment_Click" Style="{StaticResource SecondaryButton}" Margin="6,0,6,8" Padding="11,12" HorizontalContentAlignment="Left">
                             <StackPanel Orientation="Horizontal"><TextBlock Text="↥" FontSize="18" Foreground="#157F86" Width="26"/><TextBlock Text="Đề xuất nhập vật tư" VerticalAlignment="Center" FontSize="11.5"/></StackPanel>
                         </Button>
+                        <Button Click="OpenBravoReconciliation_Click" Style="{StaticResource SecondaryButton}" Margin="6,0,6,8" Padding="11,12" HorizontalContentAlignment="Left" ToolTip="Đối chiếu tồn kho với file Excel xuất từ Bravo">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="⇄" FontSize="18" Foreground="#157F86" Width="26"/><TextBlock Text="Đối chiếu Bravo" VerticalAlignment="Center" FontSize="11.5"/></StackPanel>
+                        </Button>
                         <Button Click="NavReports_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,8" Padding="11,12" HorizontalContentAlignment="Left">
                             <StackPanel Orientation="Horizontal"><TextBlock Text="▥" FontSize="18" Foreground="#157F86" Width="26"/><TextBlock Text="Báo cáo chi tiết" VerticalAlignment="Center" FontSize="11.5"/></StackPanel>
                         </Button>
