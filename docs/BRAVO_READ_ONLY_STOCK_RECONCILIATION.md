@@ -27,21 +27,21 @@ flowchart LR
 
 Luồng chỉ đi từ Bravo vào vùng dữ liệu tham chiếu của Kho-VT. Không có luồng ghi ngược.
 
-## 3. Hợp đồng dữ liệu chuẩn hóa
+## 3. Cấu trúc file Excel đầu vào
 
-Mỗi dòng tồn kho Bravo sau khi chuẩn hóa phải có tối thiểu:
+Mỗi dòng Excel cần có tối thiểu các cột:
 
 | Trường | Ý nghĩa |
 |---|---|
-| `item_code` | Mã vật tư chuẩn từ Bravo |
-| `warehouse_code` | Mã kho chuẩn từ Bravo |
-| `quantity` | Số lượng tồn tại thời điểm snapshot |
-| `unit_code` | Đơn vị tính nếu API cung cấp |
-| `as_of` | Thời điểm dữ liệu có hiệu lực |
-| `source_record_id` | ID dòng nguồn nếu API cung cấp |
-| `source_updated_at` | Thời điểm cập nhật nguồn nếu API cung cấp |
+| Mã vật tư / Mã hàng / Mã SKU | Mã vật tư nguồn từ Bravo |
+| Mã kho | Mã kho nguồn từ Bravo |
+| Số lượng tồn / Tồn kho / Tồn cuối / Tồn hiện tại | Số lượng tồn tại thời điểm snapshot |
+| Đơn vị tính (không bắt buộc) | Đơn vị tính nguồn |
+| Tên vật tư (không bắt buộc) | Tên vật tư nguồn |
+| Thời điểm file | Thời điểm file được cập nhật, dùng tham chiếu |
+| SHA-256 | Dấu vân tay file để chống nhập trùng |
 
-Adapter phải giữ nguyên mã nguồn; mapping mã vật tư/kho (nếu cần) được lưu thành cấu hình đối chiếu có phiên bản và audit. Không tự ghép theo tên gần giống.
+Ứng dụng giữ nguyên mã nguồn. Bản triển khai hiện tại ghép chính xác mã vật tư + mã kho; chưa tự suy đoán mapping gần đúng. Nếu mã kho trong Kho-VT và Bravo khác nhau, dòng sẽ được hiển thị là chỉ có ở một bên cho đến khi có bảng mapping được phê duyệt.
 
 ## 4. Quy tắc so sánh
 
@@ -58,41 +58,40 @@ Với từng khóa:
 
 Phải hiển thị riêng các trường hợp chỉ có ở Kho-VT, chỉ có ở Bravo, thiếu mã kho/mã vật tư, sai đơn vị tính hoặc không thể mapping. Không tự gộp các mã không tương đương.
 
-## 5. Snapshot, tính nhất quán và audit
+## 5. Snapshot, lịch sử và audit
 
 Mỗi lần đối chiếu tạo một run riêng, tối thiểu lưu:
 
-- ID lần chạy, trạng thái, người khởi chạy, thời gian bắt đầu/kết thúc.
+- ID snapshot, thời gian nhập và thời gian cập nhật file nguồn.
 - Tên file, đường dẫn nguồn, SHA-256, thời điểm nhập và thời điểm file được cập nhật.
 - Tổng số dòng nhận được, số dòng hợp lệ, số dòng lỗi, số khóa trùng.
-- Phiên bản mapping mã vật tư/kho.
+- Khóa đối chiếu theo mã vật tư + mã kho; các trường hợp chưa khớp mã phải được hiển thị riêng.
 - Snapshot số dư Kho-VT được dùng trong lần đối chiếu.
 - Kết quả theo từng khóa và tổng hợp chênh lệch.
 - Hash của payload/snapshot đã chuẩn hóa để hỗ trợ kiểm tra tính toàn vẹn.
 
-Không ghi token, mật khẩu, API key hoặc dữ liệu xác thực vào log, artifact hay bảng audit. Secret phải được lưu trong kho bí mật phù hợp, không commit vào Git và không đưa vào file cấu hình người dùng.
+Không có credential Bravo trong luồng Excel. Không đưa dữ liệu bí mật hoặc dữ liệu không cần thiết vào lịch sử.
 
-Nếu API phân trang, adapter phải đọc đủ trang, phát hiện trang lặp/thiếu và chỉ đánh dấu snapshot hoàn chỉnh khi toàn bộ phân trang thành công. Lỗi API hoặc dữ liệu không đầy đủ phải làm run ở trạng thái failed/incomplete, không hiển thị như một lần đối chiếu thành công.
+Mỗi file được đọc toàn bộ trong một lần nhập. Nếu cấu trúc file sai, có mã vật tư/mã kho thiếu, số lượng không hợp lệ hoặc khóa trùng, thao tác bị từ chối và không lưu snapshot thành công.
 
 ## 6. Bảo mật và giới hạn quyền
 
-- Dùng credential Bravo chỉ có quyền đọc đúng API tồn kho cần thiết.
-- Tách credential Bravo khỏi Supabase và khỏi đăng nhập người dùng Kho-VT.
-- Không cho client WPF gọi endpoint tùy ý; dùng adapter có allowlist host/path, TLS validation, timeout, giới hạn kích thước và retry có kiểm soát.
-- Không log Authorization header hoặc response chứa dữ liệu nhạy cảm.
-- Dữ liệu tham chiếu Bravo được lưu tách biệt với bảng nghiệp vụ tồn kho Kho-VT.
-- Tài khoản không có quyền đối chiếu không được xem snapshot/kết quả; thao tác chạy đối chiếu và thay đổi mapping phải có phân quyền/audit.
+- File Bravo được mở chỉ đọc bằng ClosedXML; ứng dụng không lưu ngược vào file nguồn.
+- Không có API Bravo, database Bravo hoặc credential Bravo trong luồng triển khai này.
+- Snapshot và lịch sử được lưu trong LocalAppData của tài khoản Windows hiện tại, tách biệt với dữ liệu nghiệp vụ Kho-VT.
+- Không có nút ghi ngược Bravo, đồng bộ tồn hoặc tự điều chỉnh tồn Kho-VT.
+- Người dùng phải xác nhận trước khi nhập file mới.
 
 ## 7. Giao diện dự kiến
 
 Mục **Đối chiếu Bravo** gồm:
 
-1. Trạng thái kết nối và kiểm tra API.
-2. Chọn thời điểm/phạm vi snapshot (theo API Bravo hỗ trợ).
-3. Chạy đối chiếu chỉ đọc.
+1. Chọn thư mục chứa file Excel Bravo và quét file mới.
+2. Chọn file chưa nhập; xác nhận trước khi tạo snapshot.
+3. Đối chiếu chỉ đọc theo mã vật tư + mã kho.
 4. Bảng kết quả: mã vật tư, tên, mã kho, tồn Kho-VT, tồn Bravo, chênh lệch, trạng thái.
 5. Bộ lọc: chỉ chênh lệch, chỉ có một bên, lỗi mapping, tất cả.
-6. Chi tiết nguồn và thời điểm snapshot.
+6. Chi tiết tên file, SHA-256 và thời điểm snapshot.
 7. Xuất báo cáo và xem lịch sử đối chiếu.
 
 Không cung cấp nút “Đồng bộ tồn”, “Ghi sang Bravo” hoặc tự động sửa số dư. Nếu cần điều chỉnh nghiệp vụ Kho-VT, người dùng phải thực hiện quy trình nhập/xuất/kiểm kê riêng có xác nhận và audit.
@@ -121,4 +120,4 @@ Không cung cấp nút “Đồng bộ tồn”, “Ghi sang Bravo” hoặc t�
 - [ ] Có kiểm thử bảo mật, phân quyền, log redaction và kiểm thử dữ liệu lớn.
 - [ ] Người dùng nghiệm thu báo cáo chênh lệch trước khi bật sử dụng chính thức.
 
-**Trạng thái:** Đã chốt kiến trúc và phạm vi; adapter live còn chờ tài liệu API Bravo và thông tin môi trường không chứa bí mật.
+**Trạng thái:** Đã triển khai bản đầu chức năng chọn thư mục, quét file Excel mới, chống nhập trùng SHA-256, lưu lịch sử snapshot và so sánh theo mã vật tư + mã kho. Còn cần kiểm thử trên file Bravo thực tế, xác minh ánh xạ mã kho và nghiệm thu báo cáo.
