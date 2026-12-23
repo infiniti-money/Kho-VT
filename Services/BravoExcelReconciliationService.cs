@@ -168,10 +168,13 @@ public static class BravoExcelReconciliationService
             System.Globalization.CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
     }
 
-    private static string Normalize(string value) => string.Join(" ", value.Trim().ToLowerInvariant()
-        .Normalize(System.Text.NormalizationForm.FormD)
-        .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark))
-        .Replace('đ', 'd').Split(' ', StringSplitOptions.RemoveEmptyEntries);
+    private static string Normalize(string value)
+    {
+        var plain = new string(value.Trim().ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray())
+            .Replace('đ', 'd');
+        return string.Join(" ", plain.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
     private static string Key(string sku, string warehouse) => sku.Trim() + "\u001f" + warehouse.Trim();
     private static string HashFile(string path)
     {
