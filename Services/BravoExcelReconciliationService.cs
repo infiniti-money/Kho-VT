@@ -95,11 +95,11 @@ public static class BravoExcelReconciliationService
             khoRows.TryGetValue(key, out var kho);
             bravoRows.TryGetValue(key, out var bravo);
             rows.Add(new ComparisonRow(
-                kho.Item?.Sku ?? bravo?.ItemCode ?? "",
-                kho.Item?.Name ?? bravo?.ItemName ?? "",
-                kho.Warehouse ?? bravo?.WarehouseCode ?? "",
-                kho.Item?.Unit ?? bravo?.Unit ?? "",
-                kho.Item is null ? null : kho.Quantity,
+                kho?.Item?.Sku ?? bravo?.ItemCode ?? "",
+                kho?.Item?.Name ?? bravo?.ItemName ?? "",
+                kho?.Warehouse ?? bravo?.WarehouseCode ?? "",
+                kho?.Item?.Unit ?? bravo?.Unit ?? "",
+                kho?.Item is null ? null : kho.Quantity,
                 bravo?.Quantity));
         }
         var snapshot = new Snapshot(Guid.NewGuid().ToString("N"), Path.GetFileName(fullPath), fullPath,
