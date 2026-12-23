@@ -1,0 +1,36 @@
+<Window x:Class="HisaWarehouse.SupabaseConnectionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Kết nối Supabase · Kho-VT" Width="620" Height="570"
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        Background="#F3F6FA" FontFamily="Segoe UI">
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <StackPanel>
+            <TextBlock Text="Kết nối PostgreSQL online" FontSize="22" FontWeight="Bold" Foreground="#172B45"/>
+            <TextBlock Text="Xác minh project và tài khoản Kho-VT. Thao tác này chỉ lưu URL và publishable key được mã hóa theo tài khoản Windows; không chuyển dữ liệu hoặc đổi nguồn nghiệp vụ." TextWrapping="Wrap" Foreground="#586C84" FontSize="12" Margin="0,7,0,16"/>
+        </StackPanel>
+        <StackPanel Grid.Row="1">
+            <TextBlock Text="SUPABASE PROJECT URL" FontSize="10" FontWeight="Bold" Foreground="#586C84"/>
+            <TextBox x:Name="ProjectUrlBox" Height="38" Margin="0,5,0,12" Padding="9" />
+            <TextBlock Text="PUBLISHABLE KEY (hoặc anon key cũ)" FontSize="10" FontWeight="Bold" Foreground="#586C84"/>
+            <TextBox x:Name="PublishableKeyBox" Height="38" Margin="0,5,0,12" Padding="9"/>
+            <TextBlock Text="EMAIL TÀI KHOẢN SUPABASE AUTH" FontSize="10" FontWeight="Bold" Foreground="#586C84"/>
+            <TextBox x:Name="EmailBox" Height="38" Margin="0,5,0,12" Padding="9"/>
+            <TextBlock Text="MẬT KHẨU (chỉ dùng để đăng nhập, không lưu)" FontSize="10" FontWeight="Bold" Foreground="#586C84"/>
+            <PasswordBox x:Name="PasswordBox" Height="38" Margin="0,5,0,12" Padding="9"/>
+            <Border Background="#E8EFF8" CornerRadius="8" Padding="11" Margin="0,4,0,0">
+                <TextBlock Text="Lưu ý: tài khoản phải được cấp membership active trong warehouse_memberships. Không nhập service_role key hoặc sb_secret key. Không gửi key/mật khẩu qua chat." TextWrapping="Wrap" Foreground="#314B68" FontSize="11"/>
+            </Border>
+            <TextBlock x:Name="StatusText" Text="" TextWrapping="Wrap" Foreground="#586C84" Margin="0,12,0,0"/>
+        </StackPanel>
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Hủy" Width="90" Height="36" Margin="0,0,8,0" Click="Cancel_Click"/>
+            <Button x:Name="ConnectButton" Content="Kiểm tra và lưu cấu hình" Width="210" Height="36" Background="#1769AA" Foreground="White" BorderThickness="0" Click="Connect_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

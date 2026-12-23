@@ -248,6 +248,9 @@
                         <Button Click="NavReplenishment_Click" Style="{StaticResource SecondaryButton}" Margin="6,0,6,8" Padding="11,12" HorizontalContentAlignment="Left">
                             <StackPanel Orientation="Horizontal"><TextBlock Text="↥" FontSize="18" Foreground="#157F86" Width="26"/><TextBlock Text="Đề xuất nhập vật tư" VerticalAlignment="Center" FontSize="11.5"/></StackPanel>
                         </Button>
+                        <Button Click="OpenBravoReconciliation_Click" Style="{StaticResource SecondaryButton}" Margin="6,0,6,8" Padding="11,12" HorizontalContentAlignment="Left" ToolTip="Đối chiếu tồn kho với file Excel xuất từ Bravo">
+                            <StackPanel Orientation="Horizontal"><TextBlock Text="⇄" FontSize="18" Foreground="#157F86" Width="26"/><TextBlock Text="Đối chiếu Bravo" VerticalAlignment="Center" FontSize="11.5"/></StackPanel>
+                        </Button>
                         <Button Click="NavReports_Click" Style="{StaticResource SecondaryButton}" Margin="8,0,0,8" Padding="11,12" HorizontalContentAlignment="Left">
                             <StackPanel Orientation="Horizontal"><TextBlock Text="▥" FontSize="18" Foreground="#157F86" Width="26"/><TextBlock Text="Báo cáo chi tiết" VerticalAlignment="Center" FontSize="11.5"/></StackPanel>
                         </Button>
@@ -405,6 +408,19 @@
                     <StackPanel>
                         <TextBlock Text="Dữ liệu Excel và sao lưu" Foreground="#172B45" FontSize="21" FontWeight="Bold" />
                         <TextBlock Text="Thông tin nguồn Excel, dữ liệu lưu cục bộ và công cụ phục hồi" Foreground="#78899E" FontSize="11" Margin="0,4,0,17" />
+                        <Border Style="{StaticResource Panel}" Margin="0,0,0,14">
+                            <StackPanel>
+                                <TextBlock Text="Supabase PostgreSQL · Kết nối online" Style="{StaticResource SectionTitle}"/>
+                                <TextBlock Text="Thiết lập project riêng và xác minh tài khoản có membership Kho-VT. Chức năng này chưa chuyển nguồn nghiệp vụ; Excel vẫn được bảo toàn cho tới khi hoàn tất nhập, đối chiếu và nghiệm thu." Foreground="#78899E" FontSize="11" TextWrapping="Wrap" Margin="0,5,0,9"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="Thiết lập / xác minh kết nối Supabase" Style="{StaticResource PrimaryButton}" Click="ConfigureSupabase_Click" Margin="0,0,8,0"/>
+                                    <Button Content="Xem trước dữ liệu chuyển đổi" Style="{StaticResource SecondaryButton}" Click="PreviewSupabaseMigration_Click"/>
+                                    <Button Content="Import có kiểm soát" Style="{StaticResource SecondaryButton}" Click="ImportSupabaseMigration_Click" Margin="8,0,0,0"/>
+                                    <TextBlock Text="Chưa chuyển dữ liệu" Foreground="#9A6500" FontSize="11" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                                </StackPanel>
+                                <TextBlock x:Name="SupabaseMigrationPreviewText" Text="Chưa chạy kiểm tra dữ liệu nguồn." Foreground="#586C84" FontSize="11" TextWrapping="Wrap" Margin="0,9,0,0"/>
+                            </StackPanel>
+                        </Border>
                         <TextBlock x:Name="SystemInfoText" Visibility="Collapsed"/>
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,14"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><TextBlock Text="Bản sao lưu dữ liệu" Style="{StaticResource SectionTitle}"/><TextBlock Text="Xuất hoặc phục hồi danh mục, số dư theo kho và nhật ký giao dịch." Foreground="#78899E" FontSize="11" Margin="0,5,0,0"/></StackPanel><StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"><Button Content="Nhập bản sao lưu" Style="{StaticResource SecondaryButton}" Click="ImportBackup_Click" Margin="0,0,8,0"/><Button Content="Xuất bản sao lưu" Style="{StaticResource PrimaryButton}" Click="ExportBackup_Click"/></StackPanel></Grid></Border>
                         <Border Style="{StaticResource Panel}" Margin="0,0,0,14">

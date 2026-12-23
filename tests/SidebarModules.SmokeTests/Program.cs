@@ -9,13 +9,13 @@ string? Name(XElement e) => (string?)e.Attribute(x + "Name");
 var required = new[] {
     "NavDashboard", "NavAi", "NavInventory", "NavMovement",
     "NavPending", "NavReplenishment", "NavReports", "NavAudit",
-    "NavPrintTemplates", "NavCatalogs", "NavSettings"
+    "NavPrintTemplates", "NavCatalogs", "NavSettings", "NavBotAdmin"
 };
 var sidebar = main.Descendants().Where(el => el.Name.LocalName == "Button")
     .Where(el => Name(el)?.StartsWith("Nav", StringComparison.Ordinal) == true).ToList();
 if (sidebar.Count != required.Length ||
     !sidebar.Select(Name).ToHashSet().SetEquals(required))
-    throw new InvalidOperationException("Flat sidebar must show 11 core functions exactly once.");
+    throw new InvalidOperationException("Flat sidebar must show all 12 core functions, including AI & Zalo Bot, exactly once.");
 
 foreach (var button in sidebar)
 {
